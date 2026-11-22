@@ -1,0 +1,18 @@
+{
+  "https://pbs.twimg.com/media/HXTDmYFa8AAaZjM?format=jpg&name=large": {
+    "content_sha256": "d37539b3e7d648a8847cc7e356a52aa54660d3fb7e087b94d586bfa5790cdf84",
+    "created_at_utc": "2026-11-22T16:04:08+00:00",
+    "last_verified_at_utc": "2026-11-22T16:04:08+00:00",
+    "relative_path": "README.zh-CN.assets/README.zh-CN_001.webp",
+    "source_content_type": "image/jpeg",
+    "stored_format": "webp"
+  },
+  "https://pbs.twimg.com/media/HXTDok6a0AA6yOa?format=jpg&name=large": {
+    "content_sha256": "368434b5e95c5cdc37ad7da2f46446d0f082c082fa1e87df69895945cd7c3ae0",
+    "created_at_utc": "2026-11-22T16:04:08+00:00",
+    "last_verified_at_utc": "2026-11-22T16:04:08+00:00",
+    "relative_path": "README.zh-CN.assets/README.zh-CN_002.webp",
+    "source_content_type": "image/jpeg",
+    "stored_format": "webp"
+  }
+}

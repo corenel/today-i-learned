@@ -4421,7 +4421,7 @@ rebekah farr @bekhovsgun [1:37 PM · Nov 7, 2026](https://x.com/bekhovsgun/statu
 >
 > next: I'm weighing whether to lean into interactive spatial design (just to see how far I can get with off the shelf tools) OR see how well this workflow handles typical responsive UI design (decidedly not what splats are for, which feels interesting). thoughts?
 
-![image](https://pbs.twimg.com/amplify_video_thumb/2118930331675869184/img/32NQCUT0AfngaOY9?format=jpg&name=medium)
+![image](README.zh-CN.assets/README.zh-CN_001.webp)
 
 MrNeRF @janusch_patas [7:34 PM · Nov 7, 2026](https://x.com/janusch_patas/status/2119030822275555724)
 

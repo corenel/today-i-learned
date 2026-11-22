@@ -72,6 +72,7 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
 - [2026W44](./weekly/2026/2026W44/README.md)
 - [2026W45](./weekly/2026/2026W45/README.md): Hy4, and more.
 - [2026W46](./weekly/2026/2026W46/README.md): Jensen Huang resigns, Gemini 4 Carbon & Hydrogen, Claude Fable 5.2, and more.
+- [2026W47](./weekly/2026/2026W47/README.md): GPT-6.2 Astra & Sol, Gemini 4 Neon, Hy4-Flash, Qwen4-Max, Inkling 2 Mini, and more.
 
 #### 2025
 
