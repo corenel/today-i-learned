@@ -73,6 +73,7 @@
 - [2026 年第 45 周](./weekly/2026/2026W45/README.zh-CN.md): Hy4 等。
 - [2026 年第 46 周](./weekly/2026/2026W46/README.zh-CN.md): 黄仁勋辞职、Gemini 4 Carbon & Hydrogen、Claude Fable 5.2 等。
 - [2026 年第 47 周](./weekly/2026/2026W47/README.zh-CN.md): GPT-6.2 Astra & Sol、Gemini 4 Neon、Hy4-Flash、Qwen4-Max、Inkling 2 Mini 等。
+- [2026 年第 48 周](./weekly/2026/2026W48/README.zh-CN.md): GLM-5.4 等。
 
 #### 2025 年
 
