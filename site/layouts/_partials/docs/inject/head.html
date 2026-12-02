@@ -1,0 +1,6 @@
+{{- /* Force .Content render hooks to run before reading Page.Store "hasMath". */ -}}
+{{- $noop := .WordCount -}}
+{{- if .Page.Store.Get "hasMath" -}}
+<link rel="stylesheet" href="{{ "katex/katex.min.css" | relURL }}">
+{{- end -}}
+<link rel="stylesheet" href="{{ "pagefind/pagefind-ui.css" | relURL }}">

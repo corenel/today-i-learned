@@ -1,0 +1,16 @@
+<script src="{{ "pagefind/pagefind-ui.js" | relURL }}" defer></script>
+<script>
+  window.addEventListener("DOMContentLoaded", function () {
+    var container = document.getElementById("til-search");
+    if (!container || typeof PagefindUI !== "function") {
+      return;
+    }
+    new PagefindUI({
+      element: "#til-search",
+      bundlePath: "{{ "pagefind/" | relURL }}",
+      showSubResults: true,
+      showImages: false,
+      resetStyles: false
+    });
+  });
+</script>

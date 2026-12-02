@@ -1,0 +1,103 @@
+/* Custom styles for Today I Learned (loaded after hugo-book theme CSS). */
+
+/* Sidebar Pagefind search box integration */
+.til-search {
+  --pagefind-ui-scale: 0.78;
+  --pagefind-ui-primary: var(--color-link);
+  --pagefind-ui-text: var(--body-font-color);
+  --pagefind-ui-background: var(--body-background);
+  --pagefind-ui-border: var(--gray-200);
+  --pagefind-ui-tag: var(--gray-100);
+  --pagefind-ui-border-width: 1px;
+  --pagefind-ui-border-radius: 0.35rem;
+  --pagefind-ui-font: inherit;
+  margin: 0.75rem 0 1rem;
+}
+
+#til-search .pagefind-ui__search-input {
+  font-size: 0.875rem;
+  background-color: var(--gray-100);
+  color: var(--body-font-color);
+}
+
+#til-search .pagefind-ui__search-input::placeholder {
+  color: var(--body-font-color);
+  opacity: 0.55;
+}
+
+#til-search .pagefind-ui__drawer {
+  max-height: 60vh;
+  overflow-y: auto;
+  background-color: var(--body-background);
+  border: 1px solid var(--gray-200);
+  border-radius: 0.35rem;
+  padding: 0 0.5rem;
+  margin-top: 0.35rem;
+}
+
+#til-search .pagefind-ui__result {
+  padding: 0.6rem 0;
+}
+
+#til-search .pagefind-ui__result-link {
+  color: var(--color-link);
+}
+
+#til-search .pagefind-ui__result-excerpt {
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+#til-search mark {
+  background: none;
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+/* Subtle non-intrusive badge for unresolved Obsidian [[wikilinks]] */
+.til-wikilink {
+  display: inline;
+  padding: 0.05em 0.35em;
+  border-radius: 0.25rem;
+  background-color: var(--gray-100);
+  border: 1px solid var(--gray-200);
+  color: var(--body-font-color);
+  font-size: 0.92em;
+  opacity: 0.88;
+}
+
+.til-anchor-wikilink {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+
+/* CJK readability and wide content overflow protection */
+.book-article {
+  line-height: 1.75;
+}
+
+.book-article .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+/* Readable fallback styling when KaTeX cannot render a math expression */
+code.til-math-fallback,
+pre.til-math-fallback {
+  background-color: var(--gray-100);
+  border: 1px solid var(--gray-200);
+  border-radius: 0.25rem;
+  color: var(--body-font-color);
+}
+
+code.til-math-fallback {
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+
+pre.til-math-fallback {
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}

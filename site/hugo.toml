@@ -1,0 +1,54 @@
+baseURL = "https://corenel.github.io/today-i-learned/"
+title = "Today I Learned"
+theme = "hugo-book"
+
+defaultContentLanguage = "zh-cn"
+defaultContentLanguageInSubdir = false
+hasCJKLanguage = true
+disablePathToLower = true
+enableGitInfo = false
+buildFuture = true
+
+ignoreFiles = ['\.image-localize-map\.json$']
+
+[languages]
+  [languages.zh-cn]
+    label = "简体中文"
+    locale = "zh-CN"
+    contentDir = ".build/content.zh-cn"
+    title = "Today I Learned"
+    weight = 1
+
+  [languages.en]
+    label = "English"
+    locale = "en-US"
+    contentDir = ".build/content.en"
+    title = "Today I Learned"
+    weight = 2
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = true
+    [markup.goldmark.parser]
+      autoHeadingID = true
+      autoHeadingIDType = "github"
+    [markup.goldmark.extensions]
+      [markup.goldmark.extensions.passthrough]
+        enable = true
+        [markup.goldmark.extensions.passthrough.delimiters]
+          block = [["$$", "$$"]]
+          inline = [["\\(", "\\)"]]
+  [markup.tableOfContents]
+    startLevel = 2
+    endLevel = 4
+    ordered = false
+
+[params]
+  BookTheme = "auto"
+  BookToC = true
+  BookSearch = false
+  BookSection = "*"
+  BookRepo = "https://github.com/corenel/today-i-learned"
+  BookBreadcrumbs = true
+  BookComments = false

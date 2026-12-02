@@ -1,0 +1,17 @@
+{{- $opts := dict
+  "displayMode" (eq .Type "block")
+  "output" "htmlAndMathml"
+-}}
+{{- with try (transform.ToMath .Inner $opts) -}}
+  {{- with .Err -}}
+    {{- warnf "Math rendering fallback on %s: %s" $.Page.Path . -}}
+    {{- if eq $.Type "block" -}}
+<pre class="til-math-fallback"><code>{{ $.Inner }}</code></pre>
+    {{- else -}}
+<code class="til-math-fallback">{{ $.Inner }}</code>
+    {{- end -}}
+  {{- else -}}
+    {{- .Value -}}
+    {{- $.Page.Store.Set "hasMath" true -}}
+  {{- end -}}
+{{- end -}}

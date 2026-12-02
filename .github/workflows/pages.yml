@@ -1,0 +1,102 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  HUGO_VERSION: "0.171.0"
+  HUGO_SHA256: "1529ee0f88812ade2f8b3dbea82f5947e39af2e95e1d68b2c184deb066180150"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        id: pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Cache static site dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin
+            site/.bin
+            site/themes
+          key: site-deps-hugo-${{ env.HUGO_VERSION }}-${{ hashFiles('Makefile') }}-${{ runner.os }}
+
+      - name: Install Hugo Extended
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.local/bin"
+          if [ -x "${HOME}/.local/bin/hugo" ]; then
+            installed_version="$("${HOME}/.local/bin/hugo" version)"
+          else
+            installed_version=""
+          fi
+          if [[ "${installed_version}" == *"v${HUGO_VERSION}"* ]]; then
+            echo "Using cached Hugo Extended v${HUGO_VERSION}"
+          else
+            tmp_dir="$(mktemp -d)"
+            trap 'rm -rf "${tmp_dir}" /tmp/hugo.tar.gz' EXIT
+            curl -fsSL "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-amd64.tar.gz" \
+              -o /tmp/hugo.tar.gz
+            echo "${HUGO_SHA256}  /tmp/hugo.tar.gz" | sha256sum -c -
+            tar -xzf /tmp/hugo.tar.gz -C "${tmp_dir}"
+            install -m 0755 "${tmp_dir}/hugo" "${HOME}/.local/bin/hugo"
+          fi
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.local/bin/hugo" version
+
+      - name: Run checks and unit tests
+        run: make check
+
+      - name: Build site and search index
+        run: |
+          set -euo pipefail
+          base_url="${{ steps.pages.outputs.base_url }}"
+          if [ -z "${base_url}" ]; then
+            base_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          fi
+          base_url="${base_url%/}/"
+          make build BASE_URL="${base_url}"
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/public
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
