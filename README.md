@@ -19,6 +19,7 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
     - [Generative AI](#generative-ai)
     - [Machine Learning](#machine-learning)
     - [Robotics](#robotics)
+  - [Website & Local Preview](#website--local-preview)
   - [Contribution](#contribution)
   - [License](#license)
 
@@ -147,6 +148,19 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
 
 - [Rerun and Foxglove: Emerging Data Visualization Platforms for Robotics](./robotics/20250211-rerun-and-foxglove/README.md): Introducing Rerun and Foxglove, two emerging data visualization platforms for robotics, and comparing them with RViz and Unity.
 - [Fusion and Evolution: How VLMs and World Models are Reshaping Autonomous Driving Technology](./robotics/20250227-vlm-and-world-model-in-autonomous-driving/README.md): Deep analysis of VLM-E2E, Doe-1, and DriveVLM in the context of autonomous driving, and the comparison of VLM, VLA, and world model architectures.
+
+## Website & Local Preview
+
+Browse and search these notes on GitHub Pages: [https://corenel.github.io/today-i-learned/](https://corenel.github.io/today-i-learned/).
+
+Local builds require Python 3 and [Hugo Extended](https://gohugo.io/installation/) (`brew install hugo` on macOS). See [site/README.md](./site/README.md) for site architecture and authoring conventions.
+
+```bash
+make help   # List available commands
+make serve  # Start local Hugo dev server (without Pagefind search)
+make build  # Build static site and search index (defaults to GitHub Pages subpath)
+make build BASE_URL=http://127.0.0.1:8080/ && python3 -m http.server -d site/public 8080  # Preview built site and search locally
+```
 
 ## Contribution
 

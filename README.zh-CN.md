@@ -19,6 +19,7 @@
     - [生成式人工智能](#生成式人工智能)
     - [机器学习](#机器学习)
     - [机器人](#机器人)
+  - [静态网站与本地预览](#静态网站与本地预览)
   - [贡献](#贡献)
   - [许可证](#许可证)
 
@@ -147,6 +148,19 @@
 
 - [Rerun 与 Foxglove: 新型机器人数据可视化平台](./robotics/20250211-rerun-and-foxglove/README.zh-CN.md)：介绍 Rerun 和 Foxglove 两款新型机器人数据可视化平台，并与 RViz 和 Unity 进行综合对比分析。
 - [智驾新引擎：VLM 和世界模型如何重塑自动驾驶技术](./robotics/20250227-vlm-and-world-model-in-autonomous-driving/README.zh-CN.md)：深入分析 VLM-E2E、Doe-1 和 DriveVLM 三篇论文在自动驾驶领域的应用，并比较 VLM、VLA 与世界模型架构上的异同，评估其优势与局限。
+
+## 静态网站与本地预览
+
+本仓库同步发布在 GitHub Pages，支持中英文全文搜索：[https://corenel.github.io/today-i-learned/](https://corenel.github.io/today-i-learned/)。
+
+本地预览与构建依赖 Python 3 和 [Hugo Extended](https://gohugo.io/installation/)，macOS 下可执行 `brew install hugo` 安装。网站架构、目录约定与扩展方法见 [site/README.md](./site/README.md)。
+
+```bash
+make help   # 查看可用命令
+make serve  # 启动本地预览服务（不含全文搜索）
+make build  # 构建静态网站与搜索索引（默认按 GitHub Pages 子路径构建）
+make build BASE_URL=http://127.0.0.1:8080/ && python3 -m http.server -d site/public 8080  # 本地预览完整构建产物与搜索
+```
 
 ## 贡献
 
