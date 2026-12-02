@@ -89,7 +89,7 @@
 - [2025 年第 16 周](./weekly/2025/2025W16/README.zh-CN.md)：OpenAI o3 等新模型、AI 下半场的讨论等。
 - [2025 年第 17 周](./weekly/2025/2025W17/README.zh-CN.md)：DeepWiki、VTracer 等。
 - [2025 年第 18 周](./weekly/2025/2025W18/README.zh-CN.md)：Qwen 3、NotebookLM 多语言音频总结等。
-- [2025 年第 19 周](./weekly/2025/2025W18/README.zh-CN.md)
+- [2025 年第 19 周](./weekly/2025/2025W19/README.zh-CN.md)
 - [2025 年第 20 周](./weekly/2025/2025W20/README.zh-CN.md)：OpenAI Codex Agent、DeepSeek-V3 的模型 - 硬件协同设计等。
 - [2025 年第 21 周](./weekly/2025/2025W21/README.zh-CN.md)：Google I/O 2025 与 Claude 4 Opus & Sonnet 等。
 - [2025 年第 22 周](./weekly/2025/2025W22/README.zh-CN.md)：DeepSeek-R1-0528 等。
@@ -97,7 +97,7 @@
 - [2025 年第 24 周](./weekly/2025/2025W24/README.zh-CN.md)：OpenAI o3 pro 等。
 - [2025 年第 25 周](./weekly/2025/2025W25/README.zh-CN.md)：Claude Code、Gemini 2.5 系列等。
 - [2025 年第 26 周](./weekly/2025/2025W26/README.zh-CN.md)：Gemmma 3n、Gemini CLI 等。
-- [2025 年第 27 周](./weekly/2025/2025W26/README.zh-CN.md)
+- [2025 年第 27 周](./weekly/2025/2025W27/README.zh-CN.md)
 - [2025 年第 28 周](./weekly/2025/2025W28/README.zh-CN.md): Grok 4、Kimi-K2 等。
 - [2025 年第 29 周](./weekly/2025/2025W29/README.zh-CN.md)：ChatGPT Agent 等。
 - [2025 年第 30 周](./weekly/2025/2025W30/README.zh-CN.md)：Qwen3-235B-A22B-2507、Qwen3-Coder 等。

@@ -1,0 +1,34 @@
+# OS & Editors
+.DS_Store
+._*
+*.sw[po]
+*~
+.idea/
+.vscode/
+
+# Python, Virtualenvs & Caches
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Secrets & Local Scratch
+.env
+.env.*
+!.env.example
+.agents/
+exports/
+
+# Static Site Build Outputs (cleared by `make clean`)
+site/.build/
+site/public/
+site/resources/
+.hugo_build.lock
+
+# Static Site Pinned Dependencies (auto-fetched; cleared by `make distclean`)
+site/.bin/
+site/themes/
