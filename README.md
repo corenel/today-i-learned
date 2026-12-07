@@ -57,7 +57,7 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
 - [2026W28](./weekly/2026/2026W28/README.md): GPT-5.6, GPT-Live, Grok 4.5, Hy3, and more.
 - [2026W29](./weekly/2026/2026W29/README.md): Kimi K3, and more.
 - [2026W30](./weekly/2026/2026W30/README.md): Gemini 3.6 Flash, Claude Opus 5, and more.
-- [2026W31](./weekly/2026/2026W31/README.md): DeepSeek V4 Flash 0731, and more
+- [2026W31](./weekly/2026/2026W31/README.md): DeepSeek V4 Flash 0731, and more.
 - [2026W32](./weekly/2026/2026W32/README.md)
 - [2026W33](./weekly/2026/2026W33/README.md): DeepSeek V4 Pro 0813, DeepSeek Harness, Qwen3.8-27B, GLM-5.3, Grok 4.7, and more.
 - [2026W34](./weekly/2026/2026W34/README.md)
@@ -152,14 +152,15 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
 
 ## Website & Local Preview
 
-Browse and search these notes on GitHub Pages: [https://corenel.github.io/today-i-learned/](https://corenel.github.io/today-i-learned/).
+Browse and search these notes online at [https://www.yuthon.com/today-i-learned/](https://www.yuthon.com/today-i-learned/), with cross-week topic archives (`/topics/`), RSS/Atom feeds, and machine-readable Markdown/NotebookLM exports (`/llms.txt`, `/llms-index.md`, and `/exports/til-notebooklm-zh.zip`).
 
-Local builds require Python 3 and [Hugo Extended](https://gohugo.io/installation/) (`brew install hugo` on macOS). See [site/README.md](./site/README.md) for site architecture and authoring conventions.
+Local builds require Python 3 and [Hugo Extended](https://gohugo.io/installation/) (`brew install hugo` on macOS). See [site/README.md](./site/README.md) for site architecture, LLM export formats, and authoring conventions.
 
 ```bash
-make help   # List available commands
-make serve  # Start local Hugo dev server (without Pagefind search)
-make build  # Build static site and search index (defaults to GitHub Pages subpath)
+make help    # List available commands
+make serve   # Start local Hugo dev server (without Pagefind search)
+make build   # Build static site, LLM exports, and search index
+make export  # Generate local NotebookLM Markdown shards under exports/
 make build BASE_URL=http://127.0.0.1:8080/ && python3 -m http.server -d site/public 8080  # Preview built site and search locally
 ```
 

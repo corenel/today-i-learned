@@ -152,14 +152,15 @@
 
 ## 静态网站与本地预览
 
-本仓库同步发布在 GitHub Pages，支持中英文全文搜索：[https://corenel.github.io/today-i-learned/](https://corenel.github.io/today-i-learned/)。
+本仓库同步发布在 [https://www.yuthon.com/today-i-learned/](https://www.yuthon.com/today-i-learned/)，支持中英文全文搜索、跨周主题索引（`/topics/`）、RSS/Atom 订阅，以及面向 LLM 与 NotebookLM 的纯 Markdown 导出（`/llms.txt`、`/llms-index.md` 与 `/exports/til-notebooklm-zh.zip`）。
 
-本地预览与构建依赖 Python 3 和 [Hugo Extended](https://gohugo.io/installation/)，macOS 下可执行 `brew install hugo` 安装。网站架构、目录约定与扩展方法见 [site/README.md](./site/README.md)。
+本地预览与构建依赖 Python 3 和 [Hugo Extended](https://gohugo.io/installation/)，macOS 下可执行 `brew install hugo` 安装。网站架构、导出说明、目录约定与扩展方法见 [site/README.md](./site/README.md)。
 
 ```bash
-make help   # 查看可用命令
-make serve  # 启动本地预览服务（不含全文搜索）
-make build  # 构建静态网站与搜索索引（默认按 GitHub Pages 子路径构建）
+make help    # 查看可用命令
+make serve   # 启动本地预览服务（不含全文搜索）
+make build   # 构建静态网站、LLM 导出与搜索索引
+make export  # 在本地 exports/ 目录生成 NotebookLM Markdown 分片包
 make build BASE_URL=http://127.0.0.1:8080/ && python3 -m http.server -d site/public 8080  # 本地预览完整构建产物与搜索
 ```
 

@@ -19,13 +19,15 @@ PAGEFIND_SHA256_LINUX_X64 := 20a992fd64af2ee4fbf39b99245a1135303b6813f79af7ac72a
 PAGEFIND_SHA256_LINUX_ARM64 := 46bc248d9b9fa361044d90d7adce4e7fb42156da5256c16da3c7ca6fbc15c9eb
 
 PYTHON ?= python3
+DEFAULT_BASE_URL := https://www.yuthon.com/today-i-learned/
 BASE_URL ?=
+EFFECTIVE_BASE_URL := $(if $(BASE_URL),$(BASE_URL),$(DEFAULT_BASE_URL))
 ARGS ?=
 
 HUGO_BASE_URL_FLAG := $(if $(BASE_URL),--baseURL "$(BASE_URL)",)
 VERIFY_SHA256 = $(PYTHON) -c 'import hashlib, pathlib, sys; p, exp = sys.argv[1], sys.argv[2]; act = hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest(); sys.exit(0 if act == exp else f"Error: SHA256 mismatch for {p}\n  expected: {exp}\n  actual:   {act}")'
 
-.PHONY: help check build serve localize clean distclean _require-hugo
+.PHONY: help test check build export serve localize clean distclean _require-hugo
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -82,20 +84,27 @@ $(PAGEFIND_BIN):
 	rm -f "site/.bin/pagefind_extended-v"*"-$(PAGEFIND_PLATFORM)"; \
 	chmod +x "$$tmp/pagefind_extended" && touch "$$tmp/pagefind_extended" && mv "$$tmp/pagefind_extended" "$@"
 
-check: ## Run unit tests and content validation checks
+test: ## Run unit tests
 	$(PYTHON) -m unittest discover -s site/tests -v
 	$(PYTHON) -m unittest discover -s .tools/tests -v
+
+check: test ## Run unit tests and content validation checks
 	$(PYTHON) site/prepare_content.py --check
 
-build: _require-hugo $(HUGO_BOOK_STAMP) $(PAGEFIND_BIN) ## Build static site and Pagefind search index
+build: _require-hugo $(HUGO_BOOK_STAMP) $(PAGEFIND_BIN) ## Build static site, LLM exports, and Pagefind search index
 	$(PYTHON) site/prepare_content.py
 	@set -eu; \
 	tmp_name=".public.tmp.$$$$"; \
 	tmp_pub="site/$$tmp_name"; \
 	trap 'rm -rf "$$tmp_pub"' EXIT; \
 	$(HUGO) --gc --minify --cleanDestinationDir -s site -d "$$tmp_name" $(HUGO_BASE_URL_FLAG); \
+	rm -f "$$tmp_pub/minisearch.min.js"; \
+	$(PYTHON) site/export_llm.py --root . --site-out "$$tmp_pub" --base-url "$(EFFECTIVE_BASE_URL)"; \
 	$(PAGEFIND_BIN) --site "$$tmp_pub" --exclude-selectors ".book-breadcrumbs,.katex,[data-pagefind-ignore]"; \
 	$(PYTHON) site/prepare_content.py --swap-dir "$$tmp_pub" site/public
+
+export: ## Generate local LLM and NotebookLM Markdown exports in exports/
+	$(PYTHON) site/export_llm.py --root . --exports-dir exports --base-url "$(EFFECTIVE_BASE_URL)" $(ARGS)
 
 serve: _require-hugo $(HUGO_BOOK_STAMP) ## Prepare content and start local Hugo dev server
 	$(PYTHON) site/prepare_content.py

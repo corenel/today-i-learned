@@ -42,7 +42,7 @@ jobs:
             ~/.local/bin
             site/.bin
             site/themes
-          key: site-deps-hugo-${{ env.HUGO_VERSION }}-${{ hashFiles('Makefile') }}-${{ runner.os }}
+          key: site-deps-${{ runner.os }}-hugo-${{ env.HUGO_VERSION }}-${{ env.HUGO_SHA256 }}-${{ hashFiles('Makefile') }}
 
       - name: Install Hugo Extended
         run: |
@@ -67,15 +67,15 @@ jobs:
           echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
           "${HOME}/.local/bin/hugo" version
 
-      - name: Run checks and unit tests
-        run: make check
+      - name: Run unit tests
+        run: make test
 
-      - name: Build site and search index
+      - name: Build site, exports, and search index
         run: |
           set -euo pipefail
           base_url="${{ steps.pages.outputs.base_url }}"
           if [ -z "${base_url}" ]; then
-            base_url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+            base_url="https://www.yuthon.com/today-i-learned"
           fi
           base_url="${base_url%/}/"
           make build BASE_URL="${base_url}"
