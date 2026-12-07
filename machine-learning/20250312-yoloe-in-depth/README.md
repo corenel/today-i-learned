@@ -60,37 +60,21 @@ To better illustrate the progress of YOLOE, we can compare it with the previousl
 For example, the training time for YOLOE-v8-S is 12.0 hours, while YOLO-Worldv2-S is 41.7 hours, reducing training costs by approximately 3 times. The FPS of YOLOE-v8-S on T4 GPU is 305.8, and on iPhone 12 is 64.3, which are 1.4 times and 1.3 times of YOLO-Worldv2-S, respectively.
 
 | Model | PromptType | Params | TrainingData | TrainingTime | FPS(T4 / iPhone) | AP | AP*r* | AP*c* | AP*f* |
-
 | -------------- | ---------- | --------- | ------------------ | ------------ | -------------------- | --------------- | ------------------- | --------------- | --------------- |
-
 | GLIP-T | T | 232M | OG,Cap4M | 1337.6h | - / - | 26.0 | 20.8 | 21.4 | 31.0 |
-
 | GLIPv2-T | T | 232M | OG,Cap4M | - | - / - | 29.0 | - | - | - |
-
 | GDINO-T | T | 172M | OG,Cap4M | - | - / - | 27.4 | 18.1 | 23.3 | 32.7 |
-
 | DetCLIP-T | T | 155M | OG | 250.0h | - / - | 34.4 | 26.9 | 33.9 | 36.3 |
-
 | G-1.5 Edge | T | - | G-20M | - | - / - | 33.5 | 28.0 | 34.3 | 33.9 |
-
 | T-Rex2 | V | - | O365,OI,HTCH,SA-1B | - | - / - | 37.4 | 29.9 | 33.9 | 41.8 |
-
 | YWorldv2-S | T | 13M | OG | 41.7h | 216.4 / 48.9 | 24.4 | 17.1 | 22.5 | 27.3 |
-
 | YWorldv2-M | T | 29M | OG | 60.0h | 117.9 / 34.2 | 32.4 | 28.4 | 29.6 | 35.5 |
-
 | YWorldv2-L | T | 48M | OG | 80.0h | 80.0 / 22.1 | 35.5 | 25.6 | 34.6 | 38.1 |
-
 | **YOLOE-v8-S** | T / V | 12M / 13M | OG | **12.0h** | **305.8** / **64.3** | **27.9** / 26.2 | **22.3** / 21.3 | **27.8** / 27.7 | **29.0** / 25.7 |
-
 | **YOLOE-v8-M** | T / V | 27M / 30M | OG | **17.0h** | **156.7** / **41.7** | **32.6** / 31.0 | 26.9 / **27.0** | **31.9** / 31.7 | **34.4** / 31.1 |
-
 | **YOLOE-v8-L** | T / V | 45M / 50M | OG | **22.5h** | **102.5** / **27.2** | **35.9** / 34.2 | **33.2** / **33.2** | **34.8** / 34.6 | **37.3** / 34.1 |
-
 | **YOLOE-11-S** | T / V | 10M / 12M | OG | **13.0h** | **301.2** / **73.3** | **27.5** / 26.3 | 21.4 / **22.5** | 26.8 / **27.1** | **29.3** / 26.4 |
-
 | **YOLOE-11-M** | T / V | 21M / 27M | OG | **18.5h** | **168.3** / **39.2** | **33.0** / 31.4 | 26.9 / **27.1** | **32.5** / 31.9 | **34.5** / 31.7 |
-
 | **YOLOE-11-L** | T / V | 26M / 32M | OG | **23.5h** | **130.5** / **35.1** | **35.2** / 33.7 | **29.1** / 28.1 | **35.0** / 34.6 | **36.5** / 33.8 |
 
 Furthermore, in zero-shot instance segmentation, the YOLOE-v8-L model also performs outstandingly, achieving a mask AP of 23.5 on the LVIS dataset, reaching a very competitive level. When the authors migrated YOLOE to traditional object detection tasks (such as the COCO dataset) for full-data fine-tuning, its performance advantages became even more apparent: the YOLOE-v8-L model obtained a detection mAP of 53.0% and an instance segmentation mAP of 42.7%, which are 0.6 and 0.4 percentage points higher than the closed-set model YOLOv8-L using the same backbone, respectively.

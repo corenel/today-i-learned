@@ -98,7 +98,7 @@
 - [2025 年第 23 周](./weekly/2025/2025W23/README.zh-CN.md)：Gemini 2.5 Pro 06-05、2025 北京智源大会等。
 - [2025 年第 24 周](./weekly/2025/2025W24/README.zh-CN.md)：OpenAI o3 pro 等。
 - [2025 年第 25 周](./weekly/2025/2025W25/README.zh-CN.md)：Claude Code、Gemini 2.5 系列等。
-- [2025 年第 26 周](./weekly/2025/2025W26/README.zh-CN.md)：Gemmma 3n、Gemini CLI 等。
+- [2025 年第 26 周](./weekly/2025/2025W26/README.zh-CN.md)：Gemma 3n、Gemini CLI 等。
 - [2025 年第 27 周](./weekly/2025/2025W27/README.zh-CN.md)
 - [2025 年第 28 周](./weekly/2025/2025W28/README.zh-CN.md): Grok 4、Kimi-K2 等。
 - [2025 年第 29 周](./weekly/2025/2025W29/README.zh-CN.md)：ChatGPT Agent 等。

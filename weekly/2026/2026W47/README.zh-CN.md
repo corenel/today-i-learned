@@ -2968,9 +2968,9 @@ Jiaxi Cui @Jiaxi_Cui
 >
 > ```markdown
 > 深度研究下 [https://github.com/p-e-w/heretic/tree/master](https://github.com/p-e-w/heretic/tree/master) 这个项目，给一份报告（使用规范、准确、通用的中文技术术语，优先采用学术界和工业界已有的标准表述，避免自行创造概念或使用生僻、晦涩的词语。表达应简洁、直接、客观，避免堆砌形容词、修辞、比喻和空洞的概括性表述。）。
-> 
+>
 > 报告主题有：
-> 
+>
 > 1. 项目原理和具体细节
 > 2. 如何构造数据集（目前看至少有两种，找 `good` 和 `bad` prompts、使用 `prefix` 引导不同的输出）
 > 3. 如果有外部提供的 `prompt+chosen+reject` 对，是不是也可以做，这样做和 DPO 的区别是啥。

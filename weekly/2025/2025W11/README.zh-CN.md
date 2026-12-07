@@ -2295,7 +2295,7 @@ Mask-Adapter 的设计理念是即插即用，可以无缝集成到基于掩码�
 
 #### JSON 与 JS 在 Object 中元素顺序的差异
 
-[JSON 與 JavaScript 再 Object 裡面元素順序的差異](ttps://blog.gslin.org/archives/2025/03/07/12299/json-%E8%88%87-javascript-%E5%86%8D-object-%E8%A3%A1%E9%9D%A2%E5%85%83%E7%B4%A0%E9%A0%86%E5%BA%8F%E7%9A%84%E5%B7%AE%E7%95%B0/)
+[JSON 與 JavaScript 再 Object 裡面元素順序的差異](https://blog.gslin.org/archives/2025/03/07/12299/json-%E8%88%87-javascript-%E5%86%8D-object-%E8%A3%A1%E9%9D%A2%E5%85%83%E7%B4%A0%E9%A0%86%E5%BA%8F%E7%9A%84%E5%B7%AE%E7%95%B0/)
 
 这篇文章的核心论点清晰地指出了 **JSON 格式中的 Object 是无序的，而 JavaScript 在 ES2020 之后，明确定义了 Object 元素（key）的顺序**。作者通过查阅 JSON 的 RFC 7159 规范和 JavaScript 的 ES2020 规范，证实了这两个技术在处理 Object 元素顺序上的差异。简单来说，如果你依赖于 Object 中 key 的顺序，在 JSON 中是不可靠的，但在现代 JavaScript 环境中（ES2020+）是可以预期的。
 
@@ -2697,7 +2697,7 @@ Googly Eyes 是一款为 macOS 菜单栏增加趣味性的实用小工具。它�
 
 #### 赞美“普通”的工程师
 
-[Why Great Engineering Orgs Thrive on "Normal" Engineers](ttps://spectrum.ieee.org/10x-engineer)
+[Why Great Engineering Orgs Thrive on "Normal" Engineers](https://spectrum.ieee.org/10x-engineer)
 
 文章的核心论点是：**与其执着于寻找和神化所谓的 “10 倍工程师”，不如将重心放在构建卓越的工程团队和系统，让 “普通” 工程师也能在其中高效产出，共同推动业务前进。** 作者认为，过分强调 “10 倍工程师” 的概念既不科学，也容易忽略团队协作和系统环境的重要性。真正伟大的工程组织，是那些能够赋能 “普通” 工程师成就非凡事业的组织。
 
