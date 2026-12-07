@@ -1,0 +1,29 @@
+- id: Toggle theme
+  translation: Toggle theme
+
+- id: View source on GitHub
+  translation: View source on GitHub
+
+- id: Back to top
+  translation: Back to top
+
+- id: Copy
+  translation: Copy
+
+- id: Copied
+  translation: Copied
+
+- id: Read full issue
+  translation: Read full issue
+
+- id: Category
+  translation: Category
+
+- id: Year
+  translation: Year
+
+- id: Feeds
+  translation: Feeds
+
+- id: Search dev hint
+  translation: Search index is skipped during dev server; run make build to preview search.

@@ -1,0 +1,13 @@
+{{- $rss := .Site.Home.OutputFormats.Get "RSS" -}}
+{{- $atom := .Site.Home.OutputFormats.Get "Atom" -}}
+{{- if or $rss $atom -}}
+<div class="til-feed-links" data-pagefind-ignore="all">
+  <span class="til-feed-label">{{ partial "docs/text/i18n" "Feeds" }}</span>
+  {{- with $rss }}
+  <a href="{{ .RelPermalink }}" type="{{ .MediaType.Type }}">RSS</a>
+  {{- end -}}
+  {{- with $atom }}
+  <a href="{{ .RelPermalink }}" type="{{ .MediaType.Type }}">Atom</a>
+  {{- end }}
+</div>
+{{- end -}}

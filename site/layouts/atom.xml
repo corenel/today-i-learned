@@ -1,0 +1,51 @@
+{{- printf "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>" | safeHTML }}
+{{- $pages := slice -}}
+{{- if .IsHome -}}
+  {{- $pages = .Site.RegularPages.ByDate.Reverse -}}
+{{- else if .IsSection -}}
+  {{- $pages = .RegularPagesRecursive.ByDate.Reverse -}}
+{{- else -}}
+  {{- $pages = .Pages.ByDate.Reverse -}}
+{{- end -}}
+{{- $limit := .Site.Config.Services.RSS.Limit -}}
+{{- if ge $limit 1 -}}
+  {{- $pages = $pages | first $limit -}}
+{{- end -}}
+{{- $lastDate := now -}}
+{{- if gt (len $pages) 0 -}}
+  {{- with (index $pages 0).Date -}}
+    {{- if not .IsZero -}}
+      {{- $lastDate = . -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $author := .Site.Params.author | default "corenel (Yusu Pan)" -}}
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{{ .Site.Language.Locale | default .Site.Language.Lang }}">
+  <title>{{ if eq .Title .Site.Title }}{{ .Site.Title }}{{ else }}{{ with .Title }}{{ . }} on {{ end }}{{ .Site.Title }}{{ end }}</title>
+  <subtitle>{{ with .Description }}{{ . }}{{ else }}Recent content {{ if ne .Title .Site.Title }}{{ with .Title }}in {{ . }} {{ end }}{{ end }}on {{ .Site.Title }}{{ end }}</subtitle>
+  <id>{{ .Permalink }}</id>
+  <link href="{{ .Permalink }}" rel="alternate" type="text/html" />
+  {{- with .OutputFormats.Get "Atom" }}
+  <link href="{{ .Permalink }}" rel="self" type="{{ .MediaType.Type }}" />
+  {{- end }}
+  <updated>{{ $lastDate.Format "2006-01-02T15:04:05Z07:00" | safeHTML }}</updated>
+  <author>
+    <name>{{ $author }}</name>
+  </author>
+  <generator uri="https://gohugo.io/">Hugo</generator>
+  {{- range $pages }}
+  {{- $item := partial "til/feed-item.html" . }}
+  <entry>
+    <title>{{ .Title }}</title>
+    <id>{{ .Permalink }}</id>
+    <link href="{{ .Permalink }}" rel="alternate" type="text/html" />
+    <published>{{ .Date.Format "2006-01-02T15:04:05Z07:00" | safeHTML }}</published>
+    <updated>{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" | safeHTML }}</updated>
+    <author>
+      <name>{{ $author }}</name>
+    </author>
+    <summary type="text">{{ $item.summary | transform.XMLEscape | safeHTML }}</summary>
+    <content type="html" xml:base="{{ .Permalink }}">{{ $item.bodyHTML | transform.XMLEscape | safeHTML }}</content>
+  </entry>
+  {{- end }}
+</feed>

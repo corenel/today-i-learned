@@ -7,9 +7,31 @@ defaultContentLanguageInSubdir = false
 hasCJKLanguage = true
 disablePathToLower = true
 enableGitInfo = false
+enableRobotsTXT = true
 buildFuture = true
+disableKinds = ["taxonomy", "term"]
 
 ignoreFiles = ['\.image-localize-map\.json$']
+
+[services]
+  [services.rss]
+    limit = 20
+
+[mediaTypes]
+  [mediaTypes."application/atom+xml"]
+    suffixes = ["xml"]
+
+[outputFormats]
+  [outputFormats.Atom]
+    mediaType = "application/atom+xml"
+    baseName = "atom"
+    isPlainText = false
+    rel = "alternate"
+
+[outputs]
+  home = ["html", "rss", "atom"]
+  section = ["html", "rss", "atom"]
+  page = ["html"]
 
 [languages]
   [languages.zh-cn]
@@ -39,16 +61,20 @@ ignoreFiles = ['\.image-localize-map\.json$']
         [markup.goldmark.extensions.passthrough.delimiters]
           block = [["$$", "$$"]]
           inline = [["\\(", "\\)"]]
+  [markup.highlight]
+    noClasses = false
   [markup.tableOfContents]
     startLevel = 2
     endLevel = 4
     ordered = false
 
 [params]
+  author = "corenel (Yusu Pan)"
   BookTheme = "auto"
   BookToC = true
   BookSearch = false
   BookSection = "*"
   BookRepo = "https://github.com/corenel/today-i-learned"
   BookBreadcrumbs = true
+  BookPageLinks = false
   BookComments = false

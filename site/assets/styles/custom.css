@@ -1,58 +1,371 @@
 /* Custom styles for Today I Learned (loaded after hugo-book theme CSS). */
 
-/* Sidebar Pagefind search box integration */
-.til-search {
-  --pagefind-ui-scale: 0.78;
-  --pagefind-ui-primary: var(--color-link);
-  --pagefind-ui-text: var(--body-font-color);
-  --pagefind-ui-background: var(--body-background);
-  --pagefind-ui-border: var(--gray-200);
-  --pagefind-ui-tag: var(--gray-100);
-  --pagefind-ui-border-width: 1px;
-  --pagefind-ui-border-radius: 0.35rem;
-  --pagefind-ui-font: inherit;
-  margin: 0.75rem 0 1rem;
+/* ==========================================================================
+   1. High-specificity Pagefind Component UI & Chroma token variables
+   (Specificity 0,2,0 beats later-loaded pagefind-component-ui.css :root / [data-pf-theme].)
+   ========================================================================== */
+
+:root[data-theme="light"],
+:root[data-theme="auto"] {
+  --pf-text: var(--body-font-color);
+  --pf-text-secondary: #57606a;
+  --pf-text-muted: #6e7781;
+  --pf-background: var(--body-background);
+  --pf-border: var(--gray-200);
+  --pf-border-focus: var(--color-link);
+  --pf-hover: var(--gray-100);
+  --pf-mark: var(--color-link);
+  --pf-outline-focus: var(--color-link);
+  --pf-font: inherit;
+  --pf-border-radius: 0.35rem;
+  --pf-modal-max-width: 44rem;
+
+  /* Chroma light syntax palette (GitHub Light inspired) */
+  --chroma-fg: #1f2328;
+  --chroma-hl: #e6ebf1;
+  --chroma-ln: #6e7781;
+  --chroma-keyword: #cf222e;
+  --chroma-name: #1f2328;
+  --chroma-const: #0550ae;
+  --chroma-func: #6639ba;
+  --chroma-var: #953800;
+  --chroma-string: #0a3069;
+  --chroma-comment: #57606a;
+  --chroma-label: #990000;
+  --chroma-err-fg: #f6f8fa;
+  --chroma-err-bg: #82071e;
+  --chroma-del-fg: #82071e;
+  --chroma-del-bg: #ffebe9;
+  --chroma-ins-fg: #116329;
+  --chroma-ins-bg: #dafbe1;
 }
 
-#til-search .pagefind-ui__search-input {
-  font-size: 0.875rem;
-  background-color: var(--gray-100);
-  color: var(--body-font-color);
+:root[data-pf-theme="dark"] {
+  --pf-text: var(--body-font-color);
+  --pf-text-secondary: #b8c2d1;
+  --pf-text-muted: #9aa5b6;
+  --pf-background: var(--body-background);
+  --pf-border: var(--gray-200);
+  --pf-border-focus: var(--color-link);
+  --pf-hover: var(--gray-100);
+  --pf-mark: var(--color-link);
+  --pf-outline-focus: var(--color-link);
+  --pf-icon-search: url("data:image/svg+xml,%3Csvg width='18' height='18' viewBox='0 0 18 18' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12.7549 11.255H11.9649L11.6849 10.985C12.6649 9.845 13.2549 8.365 13.2549 6.755C13.2549 3.165 10.3449 0.255005 6.75488 0.255005C3.16488 0.255005 0.254883 3.165 0.254883 6.755C0.254883 10.345 3.16488 13.255 6.75488 13.255C8.36488 13.255 9.84488 12.665 10.9849 11.685L11.2549 11.965V12.755L16.2549 17.745L17.7449 16.255L12.7549 11.255ZM6.75488 11.255C4.26488 11.255 2.25488 9.245 2.25488 6.755C2.25488 4.26501 4.26488 2.255 6.75488 2.255C9.24488 2.255 11.2549 4.26501 11.2549 6.755C11.2549 9.245 9.24488 11.255 6.75488 11.255Z' fill='%23eceff4'/%3E%3C/svg%3E");
+  --pf-icon-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23eceff4' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-#til-search .pagefind-ui__search-input::placeholder {
-  color: var(--body-font-color);
-  opacity: 0.55;
+:root[data-theme="dark"] {
+  /* Chroma dark syntax palette (Nord aligned with hugo-book dark) */
+  --chroma-fg: #eceff4;
+  --chroma-hl: #434c5e;
+  --chroma-ln: #8b95a7;
+  --chroma-keyword: #81a1c1;
+  --chroma-name: #eceff4;
+  --chroma-const: #b48ead;
+  --chroma-func: #88c0d0;
+  --chroma-var: #d08770;
+  --chroma-string: #a3be8c;
+  --chroma-comment: #8b95a7;
+  --chroma-label: #ebcb8b;
+  --chroma-err-fg: #eceff4;
+  --chroma-err-bg: #bf616a;
+  --chroma-del-fg: #f8b4b4;
+  --chroma-del-bg: rgba(191, 97, 106, 0.25);
+  --chroma-ins-fg: #c6e6b3;
+  --chroma-ins-bg: rgba(163, 190, 140, 0.22);
 }
 
-#til-search .pagefind-ui__drawer {
-  max-height: 60vh;
-  overflow-y: auto;
-  background-color: var(--body-background);
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --chroma-fg: #eceff4;
+    --chroma-hl: #434c5e;
+    --chroma-ln: #8b95a7;
+    --chroma-keyword: #81a1c1;
+    --chroma-name: #eceff4;
+    --chroma-const: #b48ead;
+    --chroma-func: #88c0d0;
+    --chroma-var: #d08770;
+    --chroma-string: #a3be8c;
+    --chroma-comment: #8b95a7;
+    --chroma-label: #ebcb8b;
+    --chroma-err-fg: #eceff4;
+    --chroma-err-bg: #bf616a;
+    --chroma-del-fg: #f8b4b4;
+    --chroma-del-bg: rgba(191, 97, 106, 0.25);
+    --chroma-ins-fg: #c6e6b3;
+    --chroma-ins-bg: rgba(163, 190, 140, 0.22);
+  }
+}
+
+/* ==========================================================================
+   2. Sidebar search trigger, theme toggle, mobile toolbar, modal filters & feeds
+   ========================================================================== */
+
+.til-sidebar-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.til-sidebar-tools pagefind-modal-trigger {
+  width: 100%;
+  min-height: 2.25rem;
+}
+
+.til-sidebar-tools .pf-trigger-btn,
+.til-trigger-fallback {
+  width: 100%;
+  min-height: 2.25rem;
+  justify-content: space-between;
+}
+
+.til-trigger-fallback,
+.til-theme-toggle,
+.til-mobile-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
   border: 1px solid var(--gray-200);
   border-radius: 0.35rem;
-  padding: 0 0.5rem;
-  margin-top: 0.35rem;
+  background-color: var(--gray-100);
+  color: var(--body-font-color);
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
 }
 
-#til-search .pagefind-ui__result {
-  padding: 0.6rem 0;
+.til-trigger-fallback:hover,
+.til-theme-toggle:hover,
+.til-mobile-search-btn:hover {
+  border-color: var(--color-link);
 }
 
-#til-search .pagefind-ui__result-link {
+.til-theme-toggle {
+  justify-content: flex-start;
+}
+
+.til-modal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.til-feed-links {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gray-200);
+  font-size: 0.8rem;
+  color: var(--gray-500);
+}
+
+.til-feed-links a {
+  flex: 0 0 auto;
+  padding: 0;
   color: var(--color-link);
 }
 
-#til-search .pagefind-ui__result-excerpt {
-  font-size: 0.8rem;
-  line-height: 1.5;
+.til-mobile-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 
-#til-search mark {
-  background: none;
+.til-mobile-search-btn {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+}
+
+/* Matches hugo-book book.css max-width: 56rem without an 896px gap. */
+@media screen and (min-width: 56.0625rem) {
+  .til-mobile-tools {
+    display: none;
+  }
+}
+
+.til-footer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gray-200);
+  font-size: 0.85rem;
+}
+
+.til-footer-feeds {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.til-search-notice {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  max-width: min(92vw, 32rem);
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.35rem;
+  background-color: var(--body-background);
+  color: var(--body-font-color);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  font-size: 0.85rem;
+}
+
+/* ==========================================================================
+   3. Variable-driven Chroma syntax highlighting & external Copy button
+   ========================================================================== */
+
+.chroma {
+  color: var(--chroma-fg);
+  background-color: var(--gray-100);
+  -webkit-text-size-adjust: none;
+}
+
+.chroma .err { color: var(--chroma-err-fg); background-color: var(--chroma-err-bg); }
+.chroma .lnlinks { outline: none; text-decoration: none; color: inherit; }
+.chroma .lntd { vertical-align: top; padding: 0; margin: 0; border: 0; }
+.chroma .lntable { border-spacing: 0; padding: 0; margin: 0; border: 0; }
+.chroma .hl { background-color: var(--chroma-hl); }
+.chroma .lnt,
+.chroma .ln { white-space: pre; user-select: none; margin-right: 0.4em; padding: 0 0.4em; color: var(--chroma-ln); }
+.chroma .line { display: flex; }
+.chroma .k, .chroma .kc, .chroma .kd, .chroma .kn, .chroma .kp, .chroma .kr, .chroma .kt { color: var(--chroma-keyword); }
+.chroma .na, .chroma .nc, .chroma .nn, .chroma .nx, .chroma .p, .chroma .ge, .chroma .go { color: var(--chroma-name); }
+.chroma .no, .chroma .nd, .chroma .nt, .chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il, .chroma .mo, .chroma .o, .chroma .ow, .chroma .or { color: var(--chroma-const); }
+.chroma .nf, .chroma .fm, .chroma .nb, .chroma .ni { color: var(--chroma-func); }
+.chroma .nv, .chroma .vc, .chroma .vg, .chroma .vi, .chroma .vm { color: var(--chroma-var); }
+.chroma .s, .chroma .sa, .chroma .sb, .chroma .sc, .chroma .dl, .chroma .sd, .chroma .s2, .chroma .se, .chroma .sh, .chroma .si, .chroma .sx, .chroma .sr, .chroma .s1, .chroma .ss { color: var(--chroma-string); }
+.chroma .c, .chroma .ch, .chroma .cm, .chroma .c1, .chroma .cs, .chroma .cp, .chroma .cpf, .chroma .bp { color: var(--chroma-comment); }
+.chroma .nl { color: var(--chroma-label); font-weight: 600; }
+.chroma .gd { color: var(--chroma-del-fg); background-color: var(--chroma-del-bg); }
+.chroma .gi { color: var(--chroma-ins-fg); background-color: var(--chroma-ins-bg); }
+.chroma .gl { text-decoration: underline; }
+
+.book-article .highlight,
+.book-article .til-code-block {
+  position: relative;
+}
+
+.til-copy-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 2;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.25rem;
+  background-color: var(--body-background);
+  color: var(--body-font-color);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.book-article .highlight:hover .til-copy-btn,
+.book-article .til-code-block:hover .til-copy-btn,
+.til-copy-btn:focus-visible,
+.til-copy-btn.is-copied {
+  opacity: 1;
+  border-color: var(--color-link);
+}
+
+/* ==========================================================================
+   4. Long-digest UX: TOC scrollspy, Back-to-Top, Image Lightbox
+   ========================================================================== */
+
+.book-toc a.til-toc-active {
   color: var(--color-link);
   font-weight: 600;
 }
+
+.til-back-to-top {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 50;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 9999px;
+  background-color: var(--body-background);
+  color: var(--body-font-color);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+
+.til-back-to-top:hover {
+  border-color: var(--color-link);
+  color: var(--color-link);
+}
+
+.book-article img {
+  cursor: zoom-in;
+}
+
+.book-article a img {
+  cursor: pointer;
+}
+
+.til-lightbox {
+  max-width: 94vw;
+  max-height: 92vh;
+  padding: 0.75rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.5rem;
+  background-color: var(--body-background);
+  color: var(--body-font-color);
+  overflow: auto;
+}
+
+.til-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.til-lightbox img {
+  display: block;
+  max-width: 88vw;
+  max-height: 84vh;
+  height: auto;
+  margin: 0 auto;
+}
+
+.til-lightbox-close {
+  position: sticky;
+  top: 0;
+  float: right;
+  margin-bottom: 0.35rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--gray-200);
+  border-radius: 0.25rem;
+  background-color: var(--gray-100);
+  color: var(--body-font-color);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   5. Existing wikilink, CJK typography, and KaTeX fallback styles
+   ========================================================================== */
 
 /* Subtle non-intrusive badge for unresolved Obsidian [[wikilinks]] */
 .til-wikilink {

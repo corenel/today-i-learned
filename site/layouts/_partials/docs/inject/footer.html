@@ -1,0 +1,17 @@
+{{- $rss := .Site.Home.OutputFormats.Get "RSS" -}}
+{{- $atom := .Site.Home.OutputFormats.Get "Atom" -}}
+<div class="til-footer-meta" data-pagefind-ignore="all">
+  <div class="til-footer-source">
+    {{- if and .Params.sourcePath .Site.Params.BookRepo -}}
+    <a href="{{ .Site.Params.BookRepo }}/blob/master/{{ .Params.sourcePath }}" target="_blank" rel="noopener">{{ partial "docs/text/i18n" "View source on GitHub" }}</a>
+    {{- end -}}
+  </div>
+  <div class="til-footer-feeds">
+    {{- with $rss }}
+    <a href="{{ .RelPermalink }}" type="{{ .MediaType.Type }}">RSS</a>
+    {{- end -}}
+    {{- with $atom }}
+    <a href="{{ .RelPermalink }}" type="{{ .MediaType.Type }}">Atom</a>
+    {{- end }}
+  </div>
+</div>

@@ -1,0 +1,31 @@
+{{- $permalink := .Permalink -}}
+{{- $summary := .Description | default (.Summary | plainify | htmlUnescape | strings.TrimSpace) -}}
+{{- $bodyHTML := "" -}}
+{{- if eq .Section "weekly" -}}
+  {{- $parts := slice -}}
+  {{- with $summary -}}
+    {{- $parts = $parts | append (printf "<p>%s</p>" (. | htmlEscape)) -}}
+  {{- end -}}
+  {{- with .Params.feedOutline -}}
+    {{- $items := slice -}}
+    {{- range . -}}
+      {{- $items = $items | append (printf "<li><a href=\"%s#%s\">%s</a></li>" $permalink (.anchor | urlquery) (.text | htmlEscape)) -}}
+    {{- end -}}
+    {{- if gt (len $items) 0 -}}
+      {{- $parts = $parts | append (printf "<ul>%s</ul>" (delimit $items "")) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $readMore := partial "docs/text/i18n" "Read full issue" -}}
+  {{- $parts = $parts | append (printf "<p><a href=\"%s\">%s &rarr;</a></p>" $permalink ($readMore | htmlEscape)) -}}
+  {{- $bodyHTML = delimit $parts "\n" -}}
+{{- else -}}
+  {{- $u := urls.Parse $permalink -}}
+  {{- $origin := printf "%s://%s" $u.Scheme $u.Host -}}
+  {{- $raw := .Content -}}
+  {{- $raw = replaceRE `(src|href)="(/[^/"][^"]*|/)"` (printf `$1="%s$2"` $origin) $raw -}}
+  {{- $raw = replaceRE `(src|href)="\./([^":]*)"` (printf `$1="%s$2"` $permalink) $raw -}}
+  {{- $raw = replaceRE `(src|href)="([^"#/:][^":]*)"` (printf `$1="%s$2"` $permalink) $raw -}}
+  {{- $raw = replaceRE `href="(#[^"]*)"` (printf `href="%s$1"` $permalink) $raw -}}
+  {{- $bodyHTML = $raw -}}
+{{- end -}}
+{{- return (dict "summary" $summary "bodyHTML" $bodyHTML) -}}

@@ -1,16 +1,260 @@
-<script src="{{ "pagefind/pagefind-ui.js" | relURL }}" defer></script>
+{{- $copyLabel := partial "docs/text/i18n" "Copy" -}}
+{{- $copiedLabel := partial "docs/text/i18n" "Copied" -}}
+{{- $searchLabel := partial "docs/text/i18n" "Search" -}}
+{{- $searchDevHint := partial "docs/text/i18n" "Search dev hint" -}}
+<pagefind-config bundle-path="{{ "pagefind/" | relURL }}" highlight-param="highlight"></pagefind-config>
+<pagefind-modal id="til-search-modal">
+  <pagefind-modal-header>
+    <pagefind-input placeholder="{{ $searchLabel }}"></pagefind-input>
+  </pagefind-modal-header>
+  <pagefind-modal-body>
+    <div class="til-modal-filters">
+      <pagefind-filter-dropdown filter="category" label="{{ partial "docs/text/i18n" "Category" }}"></pagefind-filter-dropdown>
+      <pagefind-filter-dropdown filter="year" label="{{ partial "docs/text/i18n" "Year" }}"></pagefind-filter-dropdown>
+    </div>
+    <pagefind-summary></pagefind-summary>
+    <pagefind-results></pagefind-results>
+  </pagefind-modal-body>
+  <pagefind-modal-footer>
+    <pagefind-keyboard-hints></pagefind-keyboard-hints>
+  </pagefind-modal-footer>
+</pagefind-modal>
+<dialog id="til-lightbox" class="til-lightbox" data-pagefind-ignore="all" aria-label="Image preview">
+  <button type="button" class="til-lightbox-close" aria-label="Close">&times;</button>
+  <img alt="" />
+</dialog>
+<button type="button" id="til-back-to-top" class="til-back-to-top" data-pagefind-ignore="all" hidden aria-label="{{ partial "docs/text/i18n" "Back to top" }}" title="{{ partial "docs/text/i18n" "Back to top" }}">&uarr;</button>
+<div id="til-search-notice" class="til-search-notice" data-pagefind-ignore="all" role="status" aria-live="polite" hidden></div>
+<script src="{{ "pagefind/pagefind-component-ui.js" | relURL }}" defer></script>
+<script type="module">
+  if (new URLSearchParams(window.location.search).has("highlight")) {
+    import("{{ "pagefind/pagefind-highlight.js" | relURL }}")
+      .then(function (mod) {
+        var PagefindHighlight = mod.default || window.PagefindHighlight;
+        if (typeof PagefindHighlight === "function") {
+          new PagefindHighlight({
+            highlightParam: "highlight",
+            markOptions: {
+              className: "pagefind-highlight",
+              exclude: [
+                "[data-pagefind-ignore]",
+                "[data-pagefind-ignore] *",
+                ".katex",
+                ".katex *",
+                ".book-breadcrumbs",
+                ".book-breadcrumbs *"
+              ]
+            }
+          });
+        }
+      })
+      .catch(function () {});
+  }
+</script>
 <script>
-  window.addEventListener("DOMContentLoaded", function () {
-    var container = document.getElementById("til-search");
-    if (!container || typeof PagefindUI !== "function") {
+(function () {
+  var COPY_LABEL = {{ $copyLabel | jsonify | safeJS }};
+  var COPIED_LABEL = {{ $copiedLabel | jsonify | safeJS }};
+  var SEARCH_LABEL = {{ $searchLabel | jsonify | safeJS }};
+  var SEARCH_DEV_HINT = {{ $searchDevHint | jsonify | safeJS }};
+  var MODES = ["auto", "light", "dark"];
+  var ICONS = { auto: "◐", light: "☀", dark: "☾" };
+  var LABELS = { auto: "Auto", light: "Light", dark: "Dark" };
+  var mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function applyTheme(mode, persist) {
+    var root = document.documentElement;
+    root.dataset.theme = mode;
+    var dark = mode === "dark" || (mode === "auto" && mql && mql.matches);
+    if (dark) {
+      root.dataset.pfTheme = "dark";
+    } else {
+      delete root.dataset.pfTheme;
+    }
+    if (persist) {
+      try { localStorage.setItem("til-theme", mode); } catch (e) {}
+    }
+    document.querySelectorAll("[data-til-theme-toggle]").forEach(function (btn) {
+      var ic = btn.querySelector(".til-theme-icon");
+      var lb = btn.querySelector(".til-theme-label");
+      if (ic) ic.textContent = ICONS[mode] || ICONS.auto;
+      if (lb) lb.textContent = LABELS[mode] || LABELS.auto;
+      btn.setAttribute("data-theme-mode", mode);
+    });
+  }
+
+  var noticeTimer = null;
+  function showSearchNotice() {
+    var el = document.getElementById("til-search-notice");
+    if (!el) return;
+    el.textContent = SEARCH_DEV_HINT;
+    el.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () { el.hidden = true; }, 4500);
+  }
+
+  function openSearchModal() {
+    var modal = document.getElementById("til-search-modal");
+    if (modal && typeof modal.open === "function") {
+      modal.open();
+      return true;
+    }
+    showSearchNotice();
+    return false;
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var current = document.documentElement.dataset.theme || "auto";
+    if (MODES.indexOf(current) === -1) current = "auto";
+    applyTheme(current, false);
+
+    document.querySelectorAll("[data-til-theme-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var cur = document.documentElement.dataset.theme || "auto";
+        var next = MODES[(MODES.indexOf(cur) + 1) % MODES.length];
+        applyTheme(next, true);
+      });
+    });
+
+    if (mql && typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", function () {
+        if ((document.documentElement.dataset.theme || "auto") === "auto") {
+          applyTheme("auto", false);
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-til-search-open]").forEach(function (btn) {
+      btn.addEventListener("click", openSearchModal);
+    });
+
+    // Mount Copy buttons outside <pre> so theme clipboard.js never includes button text.
+    document.querySelectorAll(".book-article pre").forEach(function (pre) {
+      var code = pre.querySelector("code");
+      if (!code || pre.classList.contains("til-math-fallback") || pre.classList.contains("mermaid")) {
+        return;
+      }
+      var host = pre.parentElement;
+      if (!host || (!host.classList.contains("highlight") && !host.classList.contains("til-code-block"))) {
+        host = document.createElement("div");
+        host.className = "til-code-block";
+        pre.parentNode.insertBefore(host, pre);
+        host.appendChild(pre);
+      }
+      if (host.querySelector(":scope > .til-copy-btn")) return;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "til-copy-btn";
+      btn.textContent = COPY_LABEL;
+      btn.addEventListener("click", function () {
+        var text = code.textContent || "";
+        var done = function () {
+          btn.textContent = COPIED_LABEL;
+          btn.classList.add("is-copied");
+          setTimeout(function () {
+            btn.textContent = COPY_LABEL;
+            btn.classList.remove("is-copied");
+          }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {});
+        }
+      });
+      host.appendChild(btn);
+    });
+
+    // Right-rail TOC active-heading scrollspy (stateless rAF-throttled scan).
+    var tocLinks = Array.from(document.querySelectorAll(".book-toc a[href^='#']"));
+    if (tocLinks.length > 0) {
+      var pairs = [];
+      tocLinks.forEach(function (a) {
+        var id = "";
+        try { id = decodeURIComponent(a.getAttribute("href").slice(1)); } catch (e) {}
+        var h = id ? document.getElementById(id) : null;
+        if (h) pairs.push({ h: h, a: a });
+      });
+      var activeLink = null;
+      var syncToc = function () {
+        var next = null;
+        for (var i = 0; i < pairs.length; i++) {
+          if (pairs[i].h.getBoundingClientRect().top <= 120) {
+            next = pairs[i].a;
+          } else {
+            break;
+          }
+        }
+        if (next === activeLink) return;
+        if (activeLink) activeLink.classList.remove("til-toc-active");
+        if (next) next.classList.add("til-toc-active");
+        activeLink = next;
+      };
+      var tocTicking = false;
+      window.addEventListener("scroll", function () {
+        if (tocTicking) return;
+        tocTicking = true;
+        window.requestAnimationFrame(function () {
+          tocTicking = false;
+          syncToc();
+        });
+      }, { passive: true });
+      syncToc();
+    }
+
+    // Floating Back-to-Top button.
+    var topBtn = document.getElementById("til-back-to-top");
+    if (topBtn) {
+      var syncTopBtn = function () { topBtn.hidden = window.scrollY < 400; };
+      syncTopBtn();
+      window.addEventListener("scroll", syncTopBtn, { passive: true });
+      topBtn.addEventListener("click", function () {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    // Native <dialog> click-to-zoom image lightbox.
+    var lightbox = document.getElementById("til-lightbox");
+    var article = document.querySelector(".book-article");
+    if (lightbox && typeof lightbox.showModal === "function" && article) {
+      var lbImg = lightbox.querySelector("img");
+      var lbClose = lightbox.querySelector(".til-lightbox-close");
+      article.addEventListener("click", function (e) {
+        var img = e.target && e.target.closest ? e.target.closest("img") : null;
+        if (!img || img.closest("a")) return;
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt || "";
+        lightbox.showModal();
+      });
+      if (lbClose) lbClose.addEventListener("click", function () { lightbox.close(); });
+      lightbox.addEventListener("click", function (e) {
+        if (e.target === lightbox) lightbox.close();
+      });
+    }
+  });
+
+  // Graceful fallback trigger when Pagefind assets are absent (e.g. `make serve`).
+  window.addEventListener("load", function () {
+    if (window.customElements && window.customElements.get("pagefind-modal-trigger")) {
       return;
     }
-    new PagefindUI({
-      element: "#til-search",
-      bundlePath: "{{ "pagefind/" | relURL }}",
-      showSubResults: true,
-      showImages: false,
-      resetStyles: false
+    document.querySelectorAll("pagefind-modal-trigger").forEach(function (el) {
+      if (el.children.length > 0) return;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "til-trigger-fallback";
+      btn.textContent = SEARCH_LABEL;
+      btn.addEventListener("click", showSearchNotice);
+      el.appendChild(btn);
+    });
+    document.addEventListener("keydown", function (e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        var t = document.activeElement;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
+          return;
+        }
+        e.preventDefault();
+        openSearchModal();
+      }
     });
   });
+})();
 </script>

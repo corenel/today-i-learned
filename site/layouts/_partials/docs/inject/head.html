@@ -3,4 +3,57 @@
 {{- if .Page.Store.Get "hasMath" -}}
 <link rel="stylesheet" href="{{ "katex/katex.min.css" | relURL }}">
 {{- end -}}
-<link rel="stylesheet" href="{{ "pagefind/pagefind-ui.css" | relURL }}">
+<link rel="stylesheet" href="{{ "pagefind/pagefind-component-ui.css" | relURL }}">
+{{- if .IsPage -}}
+  {{- with .Site.Home.OutputFormats.Get "RSS" }}
+<link rel="alternate" type="{{ .MediaType.Type }}" href="{{ .Permalink }}" title="{{ $.Site.Title }} (RSS)">
+  {{- end -}}
+  {{- with .Site.Home.OutputFormats.Get "Atom" }}
+<link rel="alternate" type="{{ .MediaType.Type }}" href="{{ .Permalink }}" title="{{ $.Site.Title }} (Atom)">
+  {{- end -}}
+{{- end -}}
+{{- $desc := .Description | default (.Summary | plainify | htmlUnescape) | strings.TrimSpace | replaceRE `\s+` " " -}}
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{ partial "docs/title" . }}">
+{{- with $desc }}
+<meta name="twitter:description" content="{{ . | truncate 200 }}">
+{{- end -}}
+{{- if .IsPage -}}
+  {{- $ld := dict
+    "@context" "https://schema.org"
+    "@type" "TechArticle"
+    "headline" .Title
+    "url" .Permalink
+    "inLanguage" (.Site.Language.Locale | default .Site.Language.Lang)
+    "author" (dict "@type" "Person" "name" (.Site.Params.author | default "corenel (Yusu Pan)"))
+  -}}
+  {{- with $desc -}}
+    {{- $ld = merge $ld (dict "description" (. | truncate 200)) -}}
+  {{- end -}}
+  {{- if not .Date.IsZero -}}
+    {{- $ld = merge $ld (dict "datePublished" (.Date.Format "2006-01-02T15:04:05Z07:00")) -}}
+  {{- end -}}
+  {{- if not .Lastmod.IsZero -}}
+    {{- $ld = merge $ld (dict "dateModified" (.Lastmod.Format "2006-01-02T15:04:05Z07:00")) -}}
+  {{- end }}
+<script type="application/ld+json">{{ $ld | jsonify | safeJS }}</script>
+{{- end }}
+<script>
+(function () {
+  var mode = "auto";
+  try {
+    var saved = localStorage.getItem("til-theme");
+    if (saved === "light" || saved === "dark" || saved === "auto") {
+      mode = saved;
+    }
+  } catch (e) {}
+  var root = document.documentElement;
+  root.dataset.theme = mode;
+  var dark = mode === "dark" || (mode === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  if (dark) {
+    root.dataset.pfTheme = "dark";
+  } else {
+    delete root.dataset.pfTheme;
+  }
+})();
+</script>

@@ -1,0 +1,62 @@
+- id: Search
+  translation: 搜索
+
+- id: Edit this page
+  translation: 编辑本页
+
+- id: Last modified by
+  translation: 最后修改者
+
+- id: Menu
+  translation: 导航菜单
+
+- id: Table of Contents
+  translation: 目录
+
+- id: Link
+  translation: 章节链接
+
+- id: Breadcrumbs
+  translation: 面包屑导航
+
+- id: Thumbnail
+  translation: 缩略图
+
+- id: Logo
+  translation: 站点图标
+
+- id: Categories
+  translation: 分类
+
+- id: Tags
+  translation: 标签
+
+- id: Toggle theme
+  translation: 切换主题
+
+- id: View source on GitHub
+  translation: 在 GitHub 上查看源码
+
+- id: Back to top
+  translation: 返回顶部
+
+- id: Copy
+  translation: 复制
+
+- id: Copied
+  translation: 已复制
+
+- id: Read full issue
+  translation: 阅读完整周报
+
+- id: Category
+  translation: 分类
+
+- id: Year
+  translation: 年份
+
+- id: Feeds
+  translation: 订阅源
+
+- id: Search dev hint
+  translation: 本地开发预览未构建搜索索引，请运行 make build 查看搜索。

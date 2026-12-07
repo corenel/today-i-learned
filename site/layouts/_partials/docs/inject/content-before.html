@@ -1,0 +1,24 @@
+<div class="til-mobile-tools" data-pagefind-ignore="all">
+  <button type="button" class="til-mobile-search-btn" data-til-search-open aria-label="{{ partial "docs/text/i18n" "Search" }}">
+    <span aria-hidden="true">⌕</span>
+    <span>{{ partial "docs/text/i18n" "Search" }}</span>
+  </button>
+  <button type="button" class="til-theme-toggle" data-til-theme-toggle aria-label="{{ partial "docs/text/i18n" "Toggle theme" }}" title="{{ partial "docs/text/i18n" "Toggle theme" }}">
+    <span class="til-theme-icon" aria-hidden="true">◐</span>
+    <span class="til-theme-label">Auto</span>
+  </button>
+</div>
+{{- if .IsPage -}}
+<div class="til-pagefind-body" data-pagefind-body>
+  {{- $cat := .Params.categoryLabel | default .Section -}}
+  {{- with $cat -}}
+  <span hidden data-pagefind-filter="category:{{ . }}"></span>
+  {{- end -}}
+  {{- $yr := .Params.year | default (cond (not .Date.IsZero) (.Date.Format "2006") "") -}}
+  {{- with $yr -}}
+  <span hidden data-pagefind-filter="year:{{ . }}"></span>
+  {{- end -}}
+  {{- if not .Date.IsZero -}}
+  <span hidden data-pagefind-meta="date:{{ .Date.Format "2006-01-02" }}"></span>
+  {{- end -}}
+{{- end -}}
