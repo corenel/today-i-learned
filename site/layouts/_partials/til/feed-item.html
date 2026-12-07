@@ -25,6 +25,10 @@
   {{- $raw = replaceRE `(src|href)="(/[^/"][^"]*|/)"` (printf `$1="%s$2"` $origin) $raw -}}
   {{- $raw = replaceRE `(src|href)="\./([^":]*)"` (printf `$1="%s$2"` $permalink) $raw -}}
   {{- $raw = replaceRE `(src|href)="([^"#/:][^":]*)"` (printf `$1="%s$2"` $permalink) $raw -}}
+  {{- $originRe := replaceRE `([.\[\]])` `\$1` $origin -}}
+  {{- range seq 4 -}}
+    {{- $raw = replaceRE (printf `(src|href)="(%s(?:/[^"?#]*?)?)/((?:[^/."#?]|\.[^/."#?]|\.\.[^/"#?])[^/"#?]*)/\.\./` $originRe) `$1="$2/` $raw -}}
+  {{- end -}}
   {{- $raw = replaceRE `href="(#[^"]*)"` (printf `href="%s$1"` $permalink) $raw -}}
   {{- $bodyHTML = $raw -}}
 {{- end -}}

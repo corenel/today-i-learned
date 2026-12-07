@@ -2,5 +2,17 @@
 {{- if .Page.Site.Params.BookPortableLinks -}}
   {{- $destination = partial "docs/links/portable-image" . -}}
 {{- end -}}
-<img src="{{ $destination | safeURL }}" alt="{{ .Text }}"{{ with .Title }} title="{{ . }}"{{ end }} loading="lazy" decoding="async" />
+{{- $width := 0 -}}
+{{- $height := 0 -}}
+{{- $u := urls.Parse .Destination -}}
+{{- if and (not $u.IsAbs) (not (strings.HasPrefix .Destination "#")) (ne $u.Scheme "data") (ne $u.Scheme "blob") -}}
+  {{- $resPath := strings.TrimPrefix "./" $u.Path -}}
+  {{- with .Page.Resources.Get $resPath -}}
+    {{- if and (eq .MediaType.MainType "image") (in (slice "png" "jpeg" "gif" "webp" "bmp" "tiff") .MediaType.SubType) -}}
+      {{- $width = .Width -}}
+      {{- $height = .Height -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+<img src="{{ $destination | safeURL }}" alt="{{ .Text }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if and (gt $width 0) (gt $height 0) }} width="{{ $width }}" height="{{ $height }}"{{ end }} loading="lazy" decoding="async" />
 {{- /**/ -}}

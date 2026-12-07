@@ -27,3 +27,6 @@
 
 - id: Search dev hint
   translation: Search index is skipped during dev server; run make build to preview search.
+
+- id: Markdown
+  translation: Markdown

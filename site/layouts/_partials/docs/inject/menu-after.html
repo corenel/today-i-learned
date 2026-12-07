@@ -1,5 +1,9 @@
-{{- $rss := .Site.Home.OutputFormats.Get "RSS" -}}
-{{- $atom := .Site.Home.OutputFormats.Get "Atom" -}}
+{{- $rss := .OutputFormats.Get "RSS" -}}
+{{- if not $rss -}}{{- with .FirstSection -}}{{- $rss = .OutputFormats.Get "RSS" -}}{{- end -}}{{- end -}}
+{{- if not $rss -}}{{- $rss = .Site.Home.OutputFormats.Get "RSS" -}}{{- end -}}
+{{- $atom := .OutputFormats.Get "Atom" -}}
+{{- if not $atom -}}{{- with .FirstSection -}}{{- $atom = .OutputFormats.Get "Atom" -}}{{- end -}}{{- end -}}
+{{- if not $atom -}}{{- $atom = .Site.Home.OutputFormats.Get "Atom" -}}{{- end -}}
 {{- if or $rss $atom -}}
 <div class="til-feed-links" data-pagefind-ignore="all">
   <span class="til-feed-label">{{ partial "docs/text/i18n" "Feeds" }}</span>

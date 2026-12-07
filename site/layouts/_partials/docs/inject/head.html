@@ -3,13 +3,17 @@
 {{- if .Page.Store.Get "hasMath" -}}
 <link rel="stylesheet" href="{{ "katex/katex.min.css" | relURL }}">
 {{- end -}}
-<link rel="stylesheet" href="{{ "pagefind/pagefind-component-ui.css" | relURL }}">
+<link rel="stylesheet" href="{{ "pagefind/pagefind-component-ui.css" | relURL }}" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="{{ "pagefind/pagefind-component-ui.css" | relURL }}"></noscript>
 {{- if .IsPage -}}
   {{- with .Site.Home.OutputFormats.Get "RSS" }}
 <link rel="alternate" type="{{ .MediaType.Type }}" href="{{ .Permalink }}" title="{{ $.Site.Title }} (RSS)">
   {{- end -}}
   {{- with .Site.Home.OutputFormats.Get "Atom" }}
 <link rel="alternate" type="{{ .MediaType.Type }}" href="{{ .Permalink }}" title="{{ $.Site.Title }} (Atom)">
+  {{- end -}}
+  {{- if and (not .Params.isVirtualTopic) (not hugo.IsServer) }}
+<link rel="alternate" type="text/markdown" href="{{ printf "%sindex.md" .Permalink }}" title="{{ .Title }} (Markdown)">
   {{- end -}}
 {{- end -}}
 {{- $desc := .Description | default (.Summary | plainify | htmlUnescape) | strings.TrimSpace | replaceRE `\s+` " " -}}

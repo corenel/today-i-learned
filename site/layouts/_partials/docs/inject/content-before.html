@@ -8,7 +8,7 @@
     <span class="til-theme-label">Auto</span>
   </button>
 </div>
-{{- if .IsPage -}}
+{{- if and .IsPage (not .Params.pagefindIgnore) -}}
 <div class="til-pagefind-body" data-pagefind-body>
   {{- $cat := .Params.categoryLabel | default .Section -}}
   {{- with $cat -}}

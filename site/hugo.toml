@@ -1,4 +1,4 @@
-baseURL = "https://corenel.github.io/today-i-learned/"
+baseURL = "https://www.yuthon.com/today-i-learned/"
 title = "Today I Learned"
 theme = "hugo-book"
 

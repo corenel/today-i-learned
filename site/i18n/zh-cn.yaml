@@ -60,3 +60,6 @@
 
 - id: Search dev hint
   translation: 本地开发预览未构建搜索索引，请运行 make build 查看搜索。
+
+- id: Markdown
+  translation: Markdown 源码
