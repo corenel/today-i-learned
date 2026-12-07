@@ -35,21 +35,32 @@ _require-hugo:
 		echo "Error: '$(HUGO)' not found. Install Hugo Extended v$(HUGO_VERSION) (e.g. 'brew install hugo')." >&2; \
 		exit 1; \
 	}
+	@ver="$$($(HUGO) version)"; \
+	env_info="$$($(HUGO) env)"; \
+	case "$$ver $$env_info" in \
+		*extended*|*withdeploy*|*libwebp*) ;; \
+		*) echo "Error: Hugo Extended is required (got: $$ver)." >&2; exit 1 ;; \
+	esac; \
+	case "$$ver" in \
+		*"v$(HUGO_VERSION)"*) ;; \
+		*) echo "Warning: expected Hugo v$(HUGO_VERSION), got: $$ver" >&2 ;; \
+	esac
 
 $(HUGO_BOOK_STAMP):
 	@set -eu; \
 	url="https://github.com/alex-shpak/hugo-book/archive/$(HUGO_BOOK_COMMIT).tar.gz"; \
 	echo "Downloading hugo-book ($(HUGO_BOOK_COMMIT))..."; \
+	themes_dir="$$(dirname $(HUGO_BOOK_DIR))"; \
+	mkdir -p "$$themes_dir"; \
 	tmp="$$(mktemp -d)"; \
-	trap 'rm -rf "$$tmp"' EXIT; \
+	stage="$$themes_dir/.hugo-book.tmp.$$$$"; \
+	trap 'rm -rf "$$tmp" "$$stage"' EXIT; \
 	curl -fsSL "$$url" -o "$$tmp/hugo-book.tar.gz"; \
 	$(VERIFY_SHA256) "$$tmp/hugo-book.tar.gz" "$(HUGO_BOOK_SHA256)"; \
-	mkdir -p "$$tmp/hugo-book"; \
-	tar -xzf "$$tmp/hugo-book.tar.gz" -C "$$tmp/hugo-book" --strip-components=1; \
-	mkdir -p "$$(dirname $(HUGO_BOOK_DIR))"; \
-	rm -rf "$(HUGO_BOOK_DIR)"; \
-	mv "$$tmp/hugo-book" "$(HUGO_BOOK_DIR)"; \
-	touch "$(HUGO_BOOK_STAMP)"
+	mkdir -p "$$stage"; \
+	tar -xzf "$$tmp/hugo-book.tar.gz" -C "$$stage" --strip-components=1; \
+	touch "$$stage/.fetched-$(HUGO_BOOK_COMMIT)"; \
+	$(PYTHON) site/prepare_content.py --swap-dir "$$stage" "$(HUGO_BOOK_DIR)"
 
 $(PAGEFIND_BIN):
 	@set -eu; \
@@ -73,12 +84,18 @@ $(PAGEFIND_BIN):
 
 check: ## Run unit tests and content validation checks
 	$(PYTHON) -m unittest discover -s site/tests -v
+	$(PYTHON) -m unittest discover -s .tools/tests -v
 	$(PYTHON) site/prepare_content.py --check
 
 build: _require-hugo $(HUGO_BOOK_STAMP) $(PAGEFIND_BIN) ## Build static site and Pagefind search index
 	$(PYTHON) site/prepare_content.py
-	$(HUGO) --gc --minify --cleanDestinationDir -s site $(HUGO_BASE_URL_FLAG)
-	$(PAGEFIND_BIN) --site site/public --root-selector "article.book-article"
+	@set -eu; \
+	tmp_name=".public.tmp.$$$$"; \
+	tmp_pub="site/$$tmp_name"; \
+	trap 'rm -rf "$$tmp_pub"' EXIT; \
+	$(HUGO) --gc --minify --cleanDestinationDir -s site -d "$$tmp_name" $(HUGO_BASE_URL_FLAG); \
+	$(PAGEFIND_BIN) --site "$$tmp_pub" --exclude-selectors ".book-breadcrumbs,.katex,[data-pagefind-ignore]"; \
+	$(PYTHON) site/prepare_content.py --swap-dir "$$tmp_pub" site/public
 
 serve: _require-hugo $(HUGO_BOOK_STAMP) ## Prepare content and start local Hugo dev server
 	$(PYTHON) site/prepare_content.py
@@ -87,10 +104,15 @@ serve: _require-hugo $(HUGO_BOOK_STAMP) ## Prepare content and start local Hugo 
 	$(HUGO) server --renderToMemory -s site $(HUGO_BASE_URL_FLAG)
 
 localize: ## Localize external Markdown images (pass ARGS="...")
-	uv run --with tqdm --with pillow --with requests $(PYTHON) .tools/localize_markdown_images.py --exclude 'site/**' $(ARGS)
+	uv run .tools/localize_markdown_images.py $(ARGS)
 
 clean: ## Remove generated site build outputs and test/lint caches
 	rm -rf site/.build site/public site/resources .hugo_build.lock site/.hugo_build.lock .ruff_cache .pytest_cache
+	@for p in site/.public.tmp.* site/.public.old.* site/themes/.hugo-book.tmp.* site/themes/.hugo-book.old.*; do \
+		[ -d "$$p" ] && [ ! -L "$$p" ] || continue; \
+		case "$${p##*.}" in ""|*[!0-9]*) continue ;; esac; \
+		rm -rf "$$p"; \
+	done
 
 distclean: clean ## Remove build outputs and downloaded dependencies (theme, Pagefind)
 	rm -rf site/.bin site/themes

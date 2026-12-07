@@ -26,6 +26,8 @@ exports/
 # Static Site Build Outputs (cleared by `make clean`)
 site/.build/
 site/public/
+site/.public.tmp*/
+site/.public.old*/
 site/resources/
 .hugo_build.lock
 
