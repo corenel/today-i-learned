@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "pillow>=10.0",
+#   "requests>=2.31",
+#   "tqdm>=4.66",
+# ]
+# ///
 """Localize external markdown image links to in-repo assets.
 
 This script finds external image links in markdown files, downloads them into a
@@ -9,7 +17,7 @@ paths.
 Default behavior is dry-run. Use --apply to write files.
 
 Recommended invocation (no global installs):
-  uv run --with tqdm --with pillow --with requests python .tools/localize_markdown_images.py --apply
+  uv run .tools/localize_markdown_images.py --apply
 
 Fallback with system Python:
   python -m pip install tqdm requests Pillow
@@ -19,7 +27,7 @@ Fallback with system Python:
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import contextlib
 import dataclasses
 import datetime as dt
 import fnmatch
@@ -27,19 +35,32 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
+import tempfile
 import threading
 import uuid
+import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Mapping, Sequence, TextIO
+from typing import TextIO
 from urllib.parse import parse_qs, urlparse
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    fcntl = None  # type: ignore[assignment]
+
+_UMASK = os.umask(0)
+os.umask(_UMASK)
+_DEFAULT_FILE_MODE = 0o666 & ~_UMASK
+_TOOL_TMP_PREFIX = ".til-img-"
 
 IMAGE_LINK_START = "!["
-# Match markdown fenced-code delimiters; links inside fences are intentionally
-# ignored to avoid mutating example snippets.
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+# Match CommonMark fenced-code opening delimiters (with optional blockquote prefix).
+FENCE_OPEN_RE = re.compile(r"^[ \t>]{0,6}(`{3,}|~{3,})(.*)$")
 FILENAME_INDEX_RE = r"^{stem}_(\d+)\.[^.]+$"
 
 DEFAULT_INCLUDE = ["**/*.md"]
@@ -48,6 +69,7 @@ DEFAULT_EXCLUDE = [
     ".agents/**",
     ".venv/**",
     "**/__pycache__/**",
+    "site/**",
 ]
 
 EXTENSION_ALIASES = {
@@ -347,19 +369,19 @@ def ensure_apply_dependencies() -> None:
     missing: list[str] = []
     try:
         import requests  # noqa: F401
-    except Exception:
+    except ImportError:
         missing.append("requests")
     try:
         import PIL  # noqa: F401
-    except Exception:
+    except ImportError:
         missing.append("Pillow")
     if missing:
         joined = ", ".join(missing)
-        pip_packages = " ".join(["tqdm"] + missing)
+        pip_packages = " ".join(["tqdm", *missing])
         print(
             f"error: missing dependencies for --apply: {joined}. "
-            "Run with uv ephemeral deps:\n"
-            "  uv run --with tqdm --with pillow --with requests python .tools/localize_markdown_images.py --apply\n"
+            "Run with uv:\n"
+            "  uv run .tools/localize_markdown_images.py --apply\n"
             f"Or install in current Python env: pip install {pip_packages}",
             file=sys.stderr,
         )
@@ -378,15 +400,15 @@ def ensure_tqdm_dependency():
 
     try:
         from tqdm import tqdm
-    except Exception:
+    except ImportError:
         print(
             "error: missing dependency: tqdm. "
-            "Run with uv ephemeral deps:\n"
-            "  uv run --with tqdm --with pillow --with requests python .tools/localize_markdown_images.py\n"
+            "Run with uv:\n"
+            "  uv run .tools/localize_markdown_images.py\n"
             "Or install in current Python env: pip install tqdm",
             file=sys.stderr,
         )
-        raise SystemExit(2)
+        raise SystemExit(2) from None
     return tqdm
 
 
@@ -430,6 +452,22 @@ def discover_markdown_files(
     return [matched[key] for key in sorted(matched)]
 
 
+def _match_glob(rel: str, pattern: str) -> bool:
+    """Match a POSIX relative path against a glob supporting leading ``**/``."""
+
+    if fnmatch.fnmatch(rel, pattern):
+        return True
+    if pattern.startswith("**/"):
+        sub = pattern[3:]
+        if fnmatch.fnmatch(rel, sub):
+            return True
+        parts = rel.split("/")
+        for idx in range(1, len(parts)):
+            if fnmatch.fnmatch("/".join(parts[idx:]), sub):
+                return True
+    return False
+
+
 def should_exclude(
     relative_path: str, exclude_patterns: Sequence[str]
 ) -> bool:
@@ -444,37 +482,116 @@ def should_exclude(
     """
 
     rel = relative_path
-    return any(fnmatch.fnmatch(rel, pattern) for pattern in exclude_patterns)
+    return any(_match_glob(rel, pattern) for pattern in exclude_patterns)
+
+
+def _is_escaped(content: str, idx: int) -> bool:
+    """Return True if content[idx] is preceded by an odd number of backslashes."""
+
+    backslashes = 0
+    pos = idx - 1
+    while pos >= 0 and content[pos] == "\\":
+        backslashes += 1
+        pos -= 1
+    return backslashes % 2 == 1
+
+
+def _strip_quote_prefix(line: str, depth: int) -> str | None:
+    """Strip exactly ``depth`` leading blockquote ``>`` markers; return None if fewer."""
+
+    pos = 0
+    length = len(line)
+    for _ in range(depth):
+        while pos < length and line[pos] in " \t":
+            pos += 1
+        if pos >= length or line[pos] != ">":
+            return None
+        pos += 1
+    return line[pos:]
 
 
 def fenced_ranges(content: str) -> list[tuple[int, int]]:
-    """Return character-index ranges occupied by fenced code blocks.
+    """Return sorted character-index ranges for fenced code blocks and inline code spans.
 
     Args:
         content: Full markdown text.
 
     Returns:
-        List of inclusive-start/exclusive-end character ranges.
-
-    Note:
-        This is line-oriented and intentionally lightweight; it is sufficient for
-        this repository's markdown style and avoids adding a full markdown parser.
+        Sorted list of inclusive-start/exclusive-end non-prose character ranges.
     """
 
     lines = content.splitlines(keepends=True)
     ranges: list[tuple[int, int]] = []
     in_fence = False
+    fence_char = ""
+    fence_len = 0
+    fence_quote_depth = 0
     offset = 0
     start = 0
 
     for line in lines:
-        if FENCE_RE.match(line):
-            if not in_fence:
-                in_fence = True
-                start = offset
-            else:
-                ranges.append((start, offset + len(line)))
+        raw_line = line.rstrip("\r\n")
+        if in_fence:
+            inner = _strip_quote_prefix(raw_line, fence_quote_depth)
+            if inner is None:
+                # Leaving the enclosing blockquote closes a blockquote-nested fence.
+                ranges.append((start, offset))
                 in_fence = False
+            else:
+                stripped = inner.lstrip(" \t").rstrip(" \t")
+                if (
+                    stripped.startswith(fence_char * fence_len)
+                    and stripped.strip(fence_char) == ""
+                ):
+                    ranges.append((start, offset + len(line)))
+                    in_fence = False
+                offset += len(line)
+                continue
+
+        m_open = FENCE_OPEN_RE.match(raw_line)
+        if m_open and not (
+            m_open.group(1)[0] == "`" and "`" in m_open.group(2)
+        ):
+            in_fence = True
+            fence_char = m_open.group(1)[0]
+            fence_len = len(m_open.group(1))
+            fence_quote_depth = raw_line[: m_open.start(1)].count(">")
+            start = offset
+            offset += len(line)
+            continue
+
+        # Collect multi-backtick inline code spans on prose lines.
+        pos = 0
+        line_len = len(line)
+        while pos < line_len:
+            if line[pos] == "`" and not _is_escaped(line, pos):
+                run_end = pos
+                while run_end < line_len and line[run_end] == "`":
+                    run_end += 1
+                tick_len = run_end - pos
+                delim = "`" * tick_len
+                search_pos = run_end
+                close_idx = -1
+                while search_pos < line_len:
+                    found = line.find(delim, search_pos)
+                    if found == -1:
+                        break
+                    before_ok = found == run_end or line[found - 1] != "`"
+                    after_pos = found + tick_len
+                    after_ok = after_pos == line_len or line[after_pos] != "`"
+                    if before_ok and after_ok:
+                        close_idx = found
+                        break
+                    search_pos = found + 1
+                if close_idx != -1:
+                    code_end = close_idx + tick_len
+                    ranges.append((offset + pos, offset + code_end))
+                    pos = code_end
+                    continue
+                pos = run_end
+                continue
+            pos += 1
+
         offset += len(line)
 
     if in_fence:
@@ -712,25 +829,6 @@ def rewrite_markdown_with_mapping(
     return "".join(chunks), rewritten
 
 
-def guess_extension_from_content_type(content_type: str) -> str | None:
-    """Infer file extension from HTTP content type.
-
-    Args:
-        content_type: Raw ``Content-Type`` header value.
-
-    Returns:
-        Normalized extension (including dot) or ``None`` if unsupported/unknown.
-    """
-
-    if not content_type:
-        return None
-    content_type = content_type.split(";", 1)[0].strip().lower()
-    if not content_type.startswith("image/"):
-        return None
-    raw = content_type[len("image/") :]
-    return EXTENSION_ALIASES.get(raw)
-
-
 def guess_extension_from_url(url: str) -> str | None:
     """Infer extension from URL query hints and path suffix.
 
@@ -832,54 +930,258 @@ def next_index_start(
 
 
 def load_metadata(metadata_path: Path) -> dict[str, dict[str, object]]:
-    """Load and normalize per-markdown localization metadata.
+    """Load and validate per-markdown localization metadata.
 
     Args:
         metadata_path: Metadata JSON file path.
 
     Returns:
-        URL-keyed mapping. Invalid/malformed payloads degrade to empty map.
+        URL-keyed mapping.
+
+    Raises:
+        ValueError: If metadata JSON exists but is malformed or corrupted.
     """
 
     if not metadata_path.exists():
         return {}
     try:
         raw = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"Malformed metadata JSON at {metadata_path}: {exc}"
+        ) from exc
     if not isinstance(raw, dict):
-        return {}
+        raise TypeError(
+            f"Malformed metadata JSON at {metadata_path}: expected JSON object"
+        )
 
     normalized: dict[str, dict[str, object]] = {}
     for key, value in raw.items():
-        if isinstance(key, str) and isinstance(value, dict):
-            normalized[key] = dict(value)
+        if not isinstance(key, str) or not isinstance(value, dict):
+            raise TypeError(
+                f"Malformed metadata entry in {metadata_path}: key={key!r}"
+            )
+        normalized[key] = dict(value)
     return normalized
 
 
+def atomic_write_bytes(
+    path: Path, data: bytes, *, mode: int | None = None
+) -> None:
+    """Atomically replace ``path`` via sibling temp file, fsync, and ``os.replace``."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if mode is None:
+        mode = (
+            stat.S_IMODE(path.stat().st_mode)
+            if path.exists()
+            else _DEFAULT_FILE_MODE
+        )
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f"{_TOOL_TMP_PREFIX}tmp-{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Atomically write UTF-8 text preserving existing file permissions."""
+
+    atomic_write_bytes(path, text.encode("utf-8"))
+
+
 def write_json(path: Path, payload: object) -> None:
-    """Write UTF-8 JSON with deterministic formatting and trailing newline.
+    """Atomically write UTF-8 JSON with deterministic formatting and trailing newline.
 
     Args:
         path: Destination path.
         payload: JSON-serializable object.
     """
 
-    path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-    path.write_text(text + "\n", encoding="utf-8")
+    atomic_write_text(path, text + "\n")
+
+
+def sha256_file(path: Path) -> str:
+    """Return the hex SHA-256 digest of ``path``."""
+
+    hasher = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(65536):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+@contextlib.contextmanager
+def _asset_dir_lock(asset_dir: Path) -> Iterator[None]:
+    """Serialize ``--apply`` localization targeting ``asset_dir`` via flock."""
+
+    if fcntl is None:  # pragma: no cover - non-POSIX fallback
+        yield
+        return
+    digest = hashlib.sha256(
+        str(asset_dir.resolve()).encode("utf-8")
+    ).hexdigest()[:16]
+    lock_file = Path(tempfile.gettempdir()) / f"til-img-{digest}.lock"
+    handle = lock_file.open("a+", encoding="utf-8")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+def sweep_stale_temp_files(asset_dir: Path) -> int:
+    """Remove leftover tool-owned ``.til-img-*`` temp files in ``asset_dir``."""
+
+    if not asset_dir.is_dir():
+        return 0
+    removed = 0
+    for item in asset_dir.iterdir():
+        if not item.is_file():
+            continue
+        if item.name.startswith(_TOOL_TMP_PREFIX):
+            item.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
+def _index_slot_free(asset_dir: Path, stem: str, index: int) -> bool:
+    """Return True if no existing file in ``asset_dir`` occupies ``<stem>_<index>.*``."""
+
+    if not asset_dir.is_dir():
+        return True
+    for item in asset_dir.iterdir():
+        if not item.is_file():
+            continue
+        if parse_existing_index(item.name, stem) == index:
+            return False
+    return True
+
+
+def _is_valid_svg_file(path: Path) -> bool:
+    """Stream-validate that ``path`` is well-formed SVG XML without active content."""
+
+    allowed_ns = {"", "http://www.w3.org/2000/svg"}
+    forbidden_tags = {
+        "script",
+        "foreignobject",
+        "animate",
+        "set",
+        "animatemotion",
+        "animatetransform",
+        "handler",
+        "iframe",
+    }
+    safe_data_prefixes = (
+        "data:image/png;",
+        "data:image/jpeg;",
+        "data:image/webp;",
+        "data:image/gif;",
+    )
+    root_seen = False
+    try:
+        with path.open("rb") as handle:
+            for event, elem in ET.iterparse(handle, events=("start", "end")):
+                tag = elem.tag
+                if "}" in tag:
+                    ns, local = tag[1:].split("}", 1)
+                else:
+                    ns, local = "", tag
+                local_lower = local.lower()
+                if event == "start":
+                    if not root_seen:
+                        if local_lower != "svg" or ns not in allowed_ns:
+                            return False
+                        root_seen = True
+                    elif local_lower in forbidden_tags:
+                        return False
+                    for attr_name, attr_val in elem.attrib.items():
+                        attr_local = attr_name.rsplit("}", 1)[-1].lower()
+                        if attr_local.startswith("on"):
+                            return False
+                        if attr_local == "href":
+                            normalized = "".join(attr_val.split()).lower()
+                            if normalized.startswith(
+                                ("javascript:", "vbscript:")
+                            ):
+                                return False
+                            if normalized.startswith(
+                                "data:"
+                            ) and not normalized.startswith(
+                                safe_data_prefixes
+                            ):
+                                return False
+                else:
+                    elem.clear()
+    except (ET.ParseError, OSError, UnicodeError):
+        return False
+    return root_seen
+
+
+def _verify_reusable_asset(
+    existing_abs: Path, entry: Mapping[str, object]
+) -> bool:
+    """Verify on-disk asset integrity before reusing a metadata mapping."""
+
+    if not existing_abs.is_file():
+        return False
+    if existing_abs.suffix.lower() == ".svg" and not _is_valid_svg_file(
+        existing_abs
+    ):
+        return False
+    actual_sha = sha256_file(existing_abs)
+    stored_sha = entry.get("stored_sha256")
+    if isinstance(stored_sha, str) and stored_sha:
+        return actual_sha == stored_sha
+
+    content_sha = entry.get("content_sha256")
+    stored_format = str(entry.get("stored_format") or "").lower()
+    source_ct = str(entry.get("source_content_type") or "").lower()
+    if isinstance(content_sha, str) and content_sha:
+        if actual_sha == content_sha:
+            return True
+        # Legacy entries created before `stored_sha256` stored the pre-transcode
+        # digest for raster-to-WebP conversions; verify genuine WebP header.
+        if stored_format == "webp" and source_ct not in ("", "image/webp"):
+            with existing_abs.open("rb") as handle:
+                header = handle.read(12)
+            return (
+                len(header) >= 12
+                and header[:4] == b"RIFF"
+                and header[8:12] == b"WEBP"
+            )
+        return False
+    return False
 
 
 def utc_now_iso() -> str:
     """Return timezone-aware UTC timestamp in ISO-8601 format."""
 
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    return dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat()
 
 
 def classify_storage_mode(
     downloaded_file: Path, url: str, content_type: str
 ) -> tuple[str, str]:
     """Decide whether to pass through original bytes or transcode to WebP.
+
+    Inspects downloaded bytes via Pillow / streaming SVG XML validation BEFORE
+    trusting URL extensions so HTML error pages served at ``.gif``/``.svg``
+    URLs are rejected.
 
     Args:
         downloaded_file: Temporary downloaded payload path.
@@ -892,12 +1194,6 @@ def classify_storage_mode(
     Raises:
         ValueError: If the payload cannot be identified as supported image input.
     """
-
-    hinted_ext = guess_extension_from_content_type(
-        content_type
-    ) or guess_extension_from_url(url)
-    if hinted_ext in PASSTHROUGH_EXTENSIONS:
-        return ("passthrough", hinted_ext)
 
     from PIL import Image, UnidentifiedImageError
 
@@ -912,14 +1208,12 @@ def classify_storage_mode(
             if fmt in {"jpeg", "jpg", "png", "bmp", "tiff", "avif"}:
                 return ("webp", ".webp")
     except UnidentifiedImageError as exc:
-        if hinted_ext == ".svg":
+        if _is_valid_svg_file(downloaded_file):
             return ("passthrough", ".svg")
         raise ValueError(
             f"Unsupported or invalid image payload: {url}"
         ) from exc
 
-    if hinted_ext == ".svg":
-        return ("passthrough", ".svg")
     raise ValueError(f"Unable to classify downloaded image payload: {url}")
 
 
@@ -993,7 +1287,7 @@ def download_binary(session, url: str, target_path: Path) -> tuple[str, str]:
     return content_type, hasher.hexdigest()
 
 
-def materialize_url(
+def stage_url_asset(
     *,
     session,
     url: str,
@@ -1002,32 +1296,21 @@ def materialize_url(
     index: int,
     quality: int,
     method: int,
-) -> tuple[str, str, str, str]:
-    """Download and store one URL into the markdown asset directory.
-
-    Args:
-        session: Configured HTTP session.
-        url: External image URL.
-        asset_dir: Target asset directory for the owning markdown file.
-        stem: Markdown stem used for filename generation.
-        index: Numeric index for deterministic filename allocation.
-        quality: WebP quality for transcodes.
-        method: WebP encoder method for transcodes.
+) -> tuple[Path, str, str, str, str, str]:
+    """Download and encode one URL into a sibling temporary file (uncommitted).
 
     Returns:
-        Tuple of filename, stored format, source content type, and SHA-256 hash.
-
-    Note:
-        Writes are staged via temporary files and finalized with ``os.replace``
-        to preserve atomicity on interruption.
+        Tuple ``(staged_tmp_path, filename, stored_format, source_content_type,
+        source_sha256, stored_sha256)``. The caller promotes ``staged_tmp_path``
+        to ``asset_dir / filename`` only after the metadata WAL has been committed.
     """
 
     asset_dir.mkdir(parents=True, exist_ok=True)
-    download_path = asset_dir / f".download-{uuid.uuid4().hex}"
-    write_tmp = asset_dir / f".write-{uuid.uuid4().hex}"
+    download_path = asset_dir / f"{_TOOL_TMP_PREFIX}dl-{uuid.uuid4().hex}"
+    stage_tmp = asset_dir / f"{_TOOL_TMP_PREFIX}stage-{uuid.uuid4().hex}"
 
     try:
-        content_type, digest = download_binary(
+        content_type, source_digest = download_binary(
             session=session, url=url, target_path=download_path
         )
         mode, ext = classify_storage_mode(
@@ -1036,29 +1319,37 @@ def materialize_url(
         filename = (
             f"{stem}_{index:03d}{ext if mode == 'passthrough' else '.webp'}"
         )
-        final_path = asset_dir / filename
 
         if mode == "passthrough":
-            # Keep original bytes/format (for example gif/svg/webp).
-            os.replace(download_path, write_tmp)
-            os.replace(write_tmp, final_path)
+            os.replace(download_path, stage_tmp)
             stored_format = ext.lstrip(".")
+            stored_digest = source_digest
         else:
             convert_to_webp(
                 source_path=download_path,
-                target_tmp_path=write_tmp,
+                target_tmp_path=stage_tmp,
                 quality=quality,
                 method=method,
             )
-            os.replace(write_tmp, final_path)
             stored_format = "webp"
+            stored_digest = sha256_file(stage_tmp)
 
-        return filename, stored_format, content_type, digest
+        with stage_tmp.open("rb") as handle:
+            os.fsync(handle.fileno())
+
+        return (
+            stage_tmp,
+            filename,
+            stored_format,
+            content_type,
+            source_digest,
+            stored_digest,
+        )
+    except BaseException:
+        stage_tmp.unlink(missing_ok=True)
+        raise
     finally:
-        if download_path.exists():
-            download_path.unlink()
-        if write_tmp.exists():
-            write_tmp.unlink()
+        download_path.unlink(missing_ok=True)
 
 
 def resolve_url_for_markdown(
@@ -1071,24 +1362,13 @@ def resolve_url_for_markdown(
     asset_dir: Path,
     stem: str,
     next_index_ref: list[int],
+    staged_assets: list[tuple[Path, Path]] | None = None,
 ) -> ResolveResult:
     """Resolve one external URL to a local relative asset path.
 
-    Args:
-        config: Run configuration.
-        session: Optional HTTP session (required in apply mode).
-        markdown_path: Markdown file owning this link.
-        url: External image URL.
-        metadata: Mutable metadata map for this markdown file.
-        asset_dir: Local asset directory for this markdown file.
-        stem: Markdown stem used in local naming convention.
-        next_index_ref: Single-item list used as mutable index counter.
-
-    Returns:
-        ``ResolveResult`` with resolved relative path and resolution status.
-
-    Raises:
-        Exception: Propagates download/format/write exceptions in apply mode.
+    In apply mode, downloaded assets remain in sibling ``.tmp.*`` files and are
+    appended to ``staged_assets`` so the caller commits them in crash-safe
+    3-step POSIX WAL order (metadata WAL -> asset rename -> md).
     """
 
     existing = (
@@ -1098,20 +1378,23 @@ def resolve_url_for_markdown(
         relative_path = existing.get("relative_path")
         if isinstance(relative_path, str):
             existing_abs = markdown_path.parent / Path(relative_path)
-            if existing_abs.exists():
+            if _verify_reusable_asset(existing_abs, existing):
                 return ResolveResult(
                     relative_path=relative_path,
                     status="reused",
                 )
 
-    index: int | None = None
+    reused_index: int | None = None
     if existing:
         existing_rel = existing.get("relative_path")
         if isinstance(existing_rel, str):
-            index = parse_existing_index(Path(existing_rel).name, stem)
-    if index is None:
-        index = next_index_ref[0]
-        next_index_ref[0] += 1
+            candidate_idx = parse_existing_index(Path(existing_rel).name, stem)
+            if candidate_idx is not None and _index_slot_free(
+                asset_dir, stem, candidate_idx
+            ):
+                reused_index = candidate_idx
+
+    index = reused_index if reused_index is not None else next_index_ref[0]
 
     guessed = guess_extension_from_url(url)
     planned_ext = guessed if guessed in PASSTHROUGH_EXTENSIONS else ".webp"
@@ -1120,12 +1403,24 @@ def resolve_url_for_markdown(
     ).as_posix()
 
     if not config.apply:
+        if reused_index is None:
+            next_index_ref[0] += 1
         return ResolveResult(
             relative_path=planned_relative,
             status="planned",
         )
 
-    filename, stored_format, source_content_type, digest = materialize_url(
+    if staged_assets is None:
+        raise ValueError("staged_assets list is required in apply mode")
+
+    (
+        stage_tmp,
+        filename,
+        stored_format,
+        source_content_type,
+        source_digest,
+        stored_digest,
+    ) = stage_url_asset(
         session=session,
         url=url,
         asset_dir=asset_dir,
@@ -1134,6 +1429,13 @@ def resolve_url_for_markdown(
         quality=config.quality,
         method=config.method,
     )
+
+    if reused_index is None:
+        next_index_ref[0] += 1
+
+    final_path = asset_dir / filename
+    staged_assets.append((stage_tmp, final_path))
+
     relative = (Path(asset_dir.name) / filename).as_posix()
     now = utc_now_iso()
     created_at = now
@@ -1142,7 +1444,8 @@ def resolve_url_for_markdown(
 
     metadata[url] = {
         "relative_path": relative,
-        "content_sha256": digest,
+        "content_sha256": source_digest,
+        "stored_sha256": stored_digest,
         "source_content_type": source_content_type,
         "stored_format": stored_format,
         "created_at_utc": created_at,
@@ -1158,83 +1461,136 @@ def resolve_url_for_markdown(
 def process_markdown_file(
     markdown_path: Path, config: Config, session
 ) -> FileResult:
-    """Process one markdown file from scan to optional write-back.
+    """Process one markdown file from scan to crash-safe WAL write-back.
 
-    Args:
-        markdown_path: Markdown file path.
-        config: Run configuration.
-        session: Optional HTTP session used in apply mode.
-
-    Returns:
-        ``FileResult`` with counters, resolved URL map, and errors.
+    Commits in 3-step POSIX WAL order:
+      1. Atomic ``.image-localize-map.json`` WAL replace
+      2. Atomic promotion of staged ``.tmp.*`` assets to final filenames
+      3. Atomic Markdown file replace
     """
 
     rel_markdown = to_posix_relative(markdown_path, config.root)
     result = FileResult(markdown_path=rel_markdown)
 
-    content = markdown_path.read_text(encoding="utf-8")
-    matches = list(iter_external_image_matches(content))
-    result.image_links_found = len(matches)
-    if not matches:
-        return result
-
     asset_dir = markdown_path.parent / f"{markdown_path.stem}.assets"
-    metadata_path = asset_dir / config.metadata_name
-    metadata = load_metadata(metadata_path)
-    metadata_before = json.dumps(metadata, ensure_ascii=False, sort_keys=True)
-
-    next_index = [
-        next_index_start(
-            asset_dir=asset_dir, metadata=metadata, stem=markdown_path.stem
-        )
-    ]
-    url_to_relative: dict[str, str] = {}
-
-    for match in matches:
-        url = match.url
-        if url in url_to_relative:
-            # Resolve once per URL; multiple markdown occurrences reuse mapping.
-            continue
-        try:
-            resolved = resolve_url_for_markdown(
-                config=config,
-                session=session,
-                markdown_path=markdown_path,
-                url=url,
-                metadata=metadata,
-                asset_dir=asset_dir,
-                stem=markdown_path.stem,
-                next_index_ref=next_index,
-            )
-            url_to_relative[url] = resolved.relative_path
-            if resolved.status == "reused":
-                result.reused_urls += 1
-            elif resolved.status == "planned":
-                result.planned_urls += 1
-            elif resolved.status == "downloaded":
-                result.downloaded_urls += 1
-        except Exception as exc:
-            message = f"{rel_markdown}: {url}: {exc}"
-            result.errors.append(message)
-            # Strict mode halts at first unresolved URL for easier triage.
-            if config.strict:
-                raise
-
-    result.resolved_urls = dict(url_to_relative)
-    rewritten_content, rewritten_count = rewrite_markdown_with_mapping(
-        content, url_to_relative
+    lock_ctx = (
+        _asset_dir_lock(asset_dir)
+        if config.apply
+        else contextlib.nullcontext()
     )
-    result.rewritten_links = rewritten_count
-    result.would_change = rewritten_content != content
 
-    if config.apply and result.would_change:
-        markdown_path.write_text(rewritten_content, encoding="utf-8")
-        result.wrote_markdown = True
+    with lock_ctx:
+        content = markdown_path.read_text(encoding="utf-8")
+        matches = list(iter_external_image_matches(content))
+        result.image_links_found = len(matches)
+        if not matches:
+            return result
 
-    metadata_after = json.dumps(metadata, ensure_ascii=False, sort_keys=True)
-    if config.apply and metadata_after != metadata_before:
-        write_json(metadata_path, metadata)
-        result.wrote_metadata = True
+        if config.apply:
+            sweep_stale_temp_files(asset_dir)
+
+        metadata_path = asset_dir / config.metadata_name
+        metadata = load_metadata(metadata_path)
+        metadata_before = json.dumps(
+            metadata, ensure_ascii=False, sort_keys=True
+        )
+
+        next_index = [
+            next_index_start(
+                asset_dir=asset_dir, metadata=metadata, stem=markdown_path.stem
+            )
+        ]
+        url_to_relative: dict[str, str] = {}
+        staged_assets: list[tuple[Path, Path]] = []
+        strict_aborted = False
+
+        try:
+            for match in matches:
+                url = match.url
+                if url in url_to_relative:
+                    # Resolve once per URL; multiple markdown occurrences reuse mapping.
+                    continue
+                try:
+                    resolved = resolve_url_for_markdown(
+                        config=config,
+                        session=session,
+                        markdown_path=markdown_path,
+                        url=url,
+                        metadata=metadata,
+                        asset_dir=asset_dir,
+                        stem=markdown_path.stem,
+                        next_index_ref=next_index,
+                        staged_assets=staged_assets,
+                    )
+                    url_to_relative[url] = resolved.relative_path
+                    if resolved.status == "reused":
+                        result.reused_urls += 1
+                    elif resolved.status == "planned":
+                        result.planned_urls += 1
+                    elif resolved.status == "downloaded":
+                        result.downloaded_urls += 1
+                except Exception as exc:  # noqa: BLE001
+                    message = f"{rel_markdown}: {url}: {exc}"
+                    result.errors.append(message)
+                    if config.strict:
+                        strict_aborted = True
+                        break
+                    # Prune stale uncommitted WAL entry for a URL that failed now.
+                    stale = metadata.get(url)
+                    if isinstance(stale, dict):
+                        rel_val = stale.get("relative_path")
+                        if not isinstance(
+                            rel_val, str
+                        ) or not _verify_reusable_asset(
+                            markdown_path.parent / Path(rel_val), stale
+                        ):
+                            metadata.pop(url, None)
+
+            if strict_aborted:
+                return result
+
+            result.resolved_urls = dict(url_to_relative)
+            rewritten_content, rewritten_count = rewrite_markdown_with_mapping(
+                content, url_to_relative
+            )
+            result.rewritten_links = rewritten_count
+            result.would_change = rewritten_content != content
+
+            if config.apply:
+                metadata_after = json.dumps(
+                    metadata, ensure_ascii=False, sort_keys=True
+                )
+                # Step 1 (WAL): Persist metadata atomically before promoting assets.
+                if metadata_after != metadata_before:
+                    write_json(metadata_path, metadata)
+                    result.wrote_metadata = True
+
+                # Step 2 (Assets): Promote staged .tmp files to final asset paths.
+                for stage_tmp, final_path in staged_assets:
+                    os.replace(stage_tmp, final_path)
+
+                # Step 3 (Markdown): Revalidate against concurrent edits, then replace.
+                if result.would_change:
+                    try:
+                        current_content = markdown_path.read_text(
+                            encoding="utf-8"
+                        )
+                    except OSError as exc:
+                        result.errors.append(
+                            f"{rel_markdown}: cannot revalidate markdown before write: {exc}"
+                        )
+                    else:
+                        if current_content != content:
+                            result.errors.append(
+                                f"{rel_markdown}: modified concurrently during image localization; "
+                                "preserving edited file (downloaded assets remain cached for rerun)"
+                            )
+                        else:
+                            atomic_write_text(markdown_path, rewritten_content)
+                            result.wrote_markdown = True
+        finally:
+            for stage_tmp, _ in staged_assets:
+                stage_tmp.unlink(missing_ok=True)
 
     return result
 
@@ -1248,7 +1604,7 @@ def process_markdown_file_fail_soft(
         return process_markdown_file(
             markdown_path, config=config, session=session
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         # Fail-soft default: preserve per-file failures in result stream.
         rel_markdown = to_posix_relative(markdown_path, config.root)
         return FileResult(
@@ -1301,9 +1657,9 @@ def create_thread_local_session_provider(
         for session in sessions:
             try:
                 session.close()
-            except Exception:
+            except OSError:
                 # Best-effort cleanup only; run outcome is already determined.
-                pass
+                continue
 
     return get_session, close_sessions
 
@@ -1356,7 +1712,7 @@ def resolve_progress_enabled(
     if callable(isatty):
         try:
             return bool(isatty())
-        except Exception:
+        except (OSError, ValueError):
             return False
     return False
 
@@ -1481,7 +1837,6 @@ def main() -> int:
     """
 
     config = parse_args()
-    tqdm = ensure_tqdm_dependency()
     if config.apply:
         ensure_apply_dependencies()
 
@@ -1501,6 +1856,7 @@ def main() -> int:
     progress_enabled = resolve_progress_enabled(
         config.progress_mode, progress_stream
     )
+    tqdm = ensure_tqdm_dependency() if progress_enabled else None
     print_run_start(config, markdown_files, progress_enabled, jobs_effective)
 
     results: list[FileResult] = []
@@ -1565,7 +1921,7 @@ def main() -> int:
             def worker(markdown_path: Path) -> FileResult:
                 try:
                     worker_session = get_session()
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     rel_markdown = to_posix_relative(
                         markdown_path, config.root
                     )
@@ -1594,7 +1950,7 @@ def main() -> int:
                         index = future_to_index[future]
                         try:
                             file_result = future.result()
-                        except Exception as exc:
+                        except Exception as exc:  # noqa: BLE001
                             rel_markdown = to_posix_relative(
                                 markdown_files[index], config.root
                             )

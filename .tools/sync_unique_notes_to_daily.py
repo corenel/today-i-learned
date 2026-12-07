@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "questionary>=2.0",
+# ]
+# ///
 """Synchronize timestamped Obsidian notes with their daily-note records.
 
 The command scans a vault for Markdown files named ``YYYYMMDDHHMM_title.md`` and
@@ -14,41 +20,51 @@ Path formats support ``YYYY``, ``MM``, and ``DD`` plus bracketed literals such a
 inside the vault.
 
 The preview phase performs no writes. Selected changes are rendered from captured
-file snapshots, revalidated immediately before staging and replacement, and written
-through sibling temporary files. Links found only in a different date's daily note
-are reported as mismatches; the command does not move or duplicate them.
+file snapshots, revalidated against both target files and vault-wide link drift,
+and committed under an advisory per-vault lock (serializing concurrent CLI runs).
+Newly created daily notes are committed via kernel-atomic ``os.link`` so external
+writers cannot be overwritten, while existing daily notes are stat-reverified
+immediately before each ``os.replace``. Links found only in a different date's
+daily note are reported as mismatches; the command does not move or duplicate them.
 
 Examples:
     Preview the current vault and choose links interactively::
 
-        python .agents/tools/sync_unique_notes_to_daily.py --year 2026
+        uv run .tools/sync_unique_notes_to_daily.py --year 2026
 
     Apply every eligible link using explicit vault paths::
 
-        python .agents/tools/sync_unique_notes_to_daily.py \\
+        uv run .tools/sync_unique_notes_to_daily.py \\
             --vault /path/to/vault --daily-template Templates/Daily.md --yes
 """
 
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
-from datetime import date, datetime
+import contextlib
+import hashlib
 import importlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
-from typing import TextIO
 import unicodedata
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import TextIO
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    fcntl = None  # type: ignore[assignment]
 
 
 # Legacy daily-note root used when neither CLI nor Obsidian settings provide one.
@@ -231,12 +247,14 @@ class FileSnapshot:
         data: Exact bytes used for later change detection.
         text: UTF-8 decoding of ``data`` used for Markdown processing.
         mode: Permission bits to preserve on a replacement or derived file.
+        stat_sig: ``(st_ino, st_mtime_ns, st_size)`` observed at snapshot time.
     """
 
     path: Path
     data: bytes
     text: str
     mode: int
+    stat_sig: tuple[int, int, int] = (0, 0, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -364,12 +382,16 @@ class PlannedWrite:
         original: Preview snapshot, or ``None`` if the target did not exist.
         data: Complete UTF-8 file content to write.
         mode: Permission bits for the staged replacement file.
+        note_paths: Resolved paths of unique notes being linked by this write.
+        note_keys: Normalized wikilink keys being inserted by this write.
     """
 
     path: Path
     original: FileSnapshot | None
     data: bytes
     mode: int
+    note_paths: tuple[Path, ...] = ()
+    note_keys: frozenset[str] = frozenset()
 
 
 @dataclass(slots=True)
@@ -701,29 +723,36 @@ def target_daily_path(config: DailyNoteConfig, note_date: date) -> Path:
 
 
 def _iter_visible_markdown(vault: Path) -> Iterable[Path]:
-    """Yield visible Markdown files in deterministic vault-relative order.
+    """Yield visible non-symlink Markdown files in deterministic vault order.
 
-    Dot-directories such as ``.obsidian`` and ``.git`` are pruned before descent.
-    Dot-prefixed files outside those directories are not otherwise excluded.
+    Dot-directories such as ``.obsidian`` and ``.git`` are pruned before descent,
+    and symlinked files/directories are skipped so paths stay within the vault.
 
     Args:
         vault: Directory tree to traverse.
 
     Yields:
-        Absolute Markdown paths sorted by their POSIX-style relative paths.
+        Absolute resolved Markdown paths sorted by their POSIX-style relative paths.
     """
 
+    resolved_vault = vault.resolve()
     paths: list[Path] = []
-    for root, directories, files in os.walk(vault):
-        directories[:] = sorted(
-            name for name in directories if not name.startswith(".")
-        )
+    for root, directories, files in os.walk(resolved_vault):
         root_path = Path(root)
-        paths.extend(
-            root_path / name for name in files if name.lower().endswith(".md")
+        directories[:] = sorted(
+            name
+            for name in directories
+            if not name.startswith(".") and not (root_path / name).is_symlink()
         )
+        for name in files:
+            if not name.lower().endswith(".md"):
+                continue
+            candidate = root_path / name
+            if candidate.is_symlink():
+                continue
+            paths.append(candidate.resolve())
     yield from sorted(
-        paths, key=lambda path: path.relative_to(vault).as_posix()
+        paths, key=lambda path: path.relative_to(resolved_vault).as_posix()
     )
 
 
@@ -821,12 +850,23 @@ def _mask_characters(value: str) -> str:
     )
 
 
+def _is_backslash_escaped(line: str, index: int) -> bool:
+    """Return True if ``line[index]`` is preceded by an odd number of backslashes."""
+
+    count = 0
+    pos = index - 1
+    while pos >= 0 and line[pos] == "\\":
+        count += 1
+        pos -= 1
+    return count % 2 == 1
+
+
 def _mask_inline_constructs(line: str, state: _MaskState) -> str:
     """Mask comments and inline code while preserving source offsets.
 
     The mutable state allows HTML comments, Obsidian comments, and inline code to
-    continue across physical lines. Markdown outside those constructs is copied
-    unchanged for later heading and wikilink searches.
+    continue across physical lines within the same paragraph. Unclosed inline
+    code resets at blank lines so a stray backtick cannot hide the rest of a file.
 
     Args:
         line: One source line, including its line ending when present.
@@ -835,6 +875,9 @@ def _mask_inline_constructs(line: str, state: _MaskState) -> str:
     Returns:
         Text with non-rendered constructs replaced by equal-width whitespace.
     """
+
+    if not line.strip():
+        state.code_ticks = 0
 
     output: list[str] = []
     index = 0
@@ -886,7 +929,7 @@ def _mask_inline_constructs(line: str, state: _MaskState) -> str:
             index += 2
             state.obsidian_comment = True
             continue
-        if line[index] == "`":
+        if line[index] == "`" and not _is_backslash_escaped(line, index):
             run = 1
             while index + run < len(line) and line[index + run] == "`":
                 run += 1
@@ -922,11 +965,14 @@ def mask_nonrendered_markdown(text: str) -> str:
         if state.fence_char is not None:
             # Fence content is entirely non-rendered, including the closing marker.
             output.append(_mask_characters(line))
-            stripped = line.lstrip(" \t")
-            run = len(stripped) - len(stripped.lstrip(state.fence_char))
-            if run >= state.fence_length:
-                state.fence_char = None
-                state.fence_length = 0
+            leading_len = len(line) - len(line.lstrip(" "))
+            if leading_len <= 3 and not line.startswith("\t"):
+                stripped = line.lstrip(" ")
+                run = len(stripped) - len(stripped.lstrip(state.fence_char))
+                rest = stripped[run:]
+                if run >= state.fence_length and rest.strip(" \t\r\n") == "":
+                    state.fence_char = None
+                    state.fence_length = 0
             continue
 
         # A fence marker inside a comment or inline-code span is ordinary content.
@@ -936,10 +982,12 @@ def mask_nonrendered_markdown(text: str) -> str:
             fence = FENCE_RE.match(line)
             if fence is not None:
                 marker = fence.group(1)
-                state.fence_char = marker[0]
-                state.fence_length = len(marker)
-                output.append(_mask_characters(line))
-                continue
+                info = line[fence.end() :]
+                if not (marker[0] == "`" and "`" in info):
+                    state.fence_char = marker[0]
+                    state.fence_length = len(marker)
+                    output.append(_mask_characters(line))
+                    continue
 
         output.append(_mask_inline_constructs(line, state))
 
@@ -982,21 +1030,27 @@ def read_snapshot(path: Path) -> FileSnapshot:
         path: Existing Markdown file to snapshot.
 
     Returns:
-        Exact bytes, decoded text, and permission bits observed for ``path``.
+        Exact bytes, decoded text, permission bits, and stat signature observed
+        for the resolved ``path``.
 
     Raises:
         SyncError: If the file cannot be read, decoded as UTF-8, or inspected.
     """
 
+    resolved = path.resolve()
     try:
-        data = path.read_bytes()
+        st = resolved.stat()
+        data = resolved.read_bytes()
         text = data.decode("utf-8")
-        mode = stat.S_IMODE(path.stat().st_mode)
+        mode = stat.S_IMODE(st.st_mode)
+        stat_sig = (st.st_ino, st.st_mtime_ns, st.st_size)
     except (OSError, UnicodeError) as error:
         raise SyncError(
-            f"Cannot read UTF-8 Markdown file {path}: {error}"
+            f"Cannot read UTF-8 Markdown file {resolved}: {error}"
         ) from error
-    return FileSnapshot(path=path, data=data, text=text, mode=mode)
+    return FileSnapshot(
+        path=resolved, data=data, text=text, mode=mode, stat_sig=stat_sig
+    )
 
 
 def discover_daily_notes(config: DailyNoteConfig) -> tuple[DailyNote, ...]:
@@ -1716,41 +1770,89 @@ def build_planned_writes(
 
     writes: list[PlannedWrite] = []
     for group in groups:
-        selected = [
-            item.proposal.note.basename
-            for item in group.items
-            if item.item_id in selected_ids
+        selected_items = [
+            item for item in group.items if item.item_id in selected_ids
         ]
-        if not selected:
+        if not selected_items:
             continue
-        rendered = render_daily_record(group.target.base_text, selected)
+        basenames = [item.proposal.note.basename for item in selected_items]
+        note_paths = tuple(item.proposal.note.path for item in selected_items)
+        note_keys = frozenset(
+            item.proposal.note.key for item in selected_items
+        )
+        rendered = render_daily_record(group.target.base_text, basenames)
         writes.append(
             PlannedWrite(
                 path=group.target.path,
                 original=group.target.original,
                 data=rendered.encode("utf-8"),
                 mode=group.target.mode,
+                note_paths=note_paths,
+                note_keys=note_keys,
             )
         )
     return tuple(writes)
 
 
+def vault_lock_path(vault: Path) -> Path:
+    """Return the per-vault advisory lockfile path under the system temp dir."""
+
+    digest = hashlib.sha256(str(vault.resolve()).encode("utf-8")).hexdigest()[
+        :16
+    ]
+    return Path(tempfile.gettempdir()) / f"til-sync-daily-{digest}.lock"
+
+
+@contextlib.contextmanager
+def vault_lock(vault: Path) -> Iterator[None]:
+    """Acquire an advisory exclusive lock serializing concurrent CLI runs.
+
+    Advisory ``fcntl.flock`` protects concurrent CLI invocations against each
+    other; external editors such as Obsidian or Syncthing ignore advisory locks
+    (new-file safety against external editors is instead enforced via kernel
+    ``os.link`` ``EEXIST``).
+    """
+
+    if fcntl is None:  # pragma: no cover - non-POSIX fallback
+        yield
+        return
+
+    lock_file = vault_lock_path(vault)
+    handle = lock_file.open("a+", encoding="utf-8")
+    try:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise SyncError(
+                f"Another sync_unique_notes_to_daily process holds the vault lock ({lock_file})"
+            ) from error
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+def _stat_signature(path: Path) -> tuple[int, int, int]:
+    """Return ``(st_ino, st_mtime_ns, st_size)`` for ``path``."""
+
+    st = path.stat()
+    return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+
 def validate_snapshots(
-    writes: Sequence[PlannedWrite], template: FileSnapshot | None
+    writes: Sequence[PlannedWrite],
+    template: FileSnapshot | None,
+    *,
+    config: DailyNoteConfig | None = None,
 ) -> None:
-    """Require selected targets and their template to match preview snapshots.
+    """Require selected targets, unique notes, template, and vault links to match preview.
 
     Resolved-path equality detects a changed symlink chain as well as ordinary
-    content races. Existing files must retain their exact bytes, while targets
-    planned for creation must still be absent.
-
-    Args:
-        writes: Fully rendered updates whose source state must be revalidated.
-        template: Captured template when any selected write creates a daily note.
-
-    Raises:
-        SyncError: If a path resolves differently, content changed, an expected
-            file disappeared, or a planned-new target appeared.
+    content races. Existing files must retain their exact bytes and stat
+    signature, targets planned for creation must still be absent, source unique
+    notes must still exist, and when ``config`` is provided no other daily note
+    may have added a cross-date link to any selected note since preview.
     """
 
     if template is not None:
@@ -1767,11 +1869,23 @@ def validate_snapshots(
         if current_template != template.data:
             raise SyncError(f"Template changed after preview: {template.path}")
 
+    all_note_keys: set[str] = set()
     for write in writes:
         if write.path.resolve() != write.path:
             raise SyncError(f"Target path changed after preview: {write.path}")
+        for note_path in write.note_paths:
+            if (
+                note_path.is_symlink()
+                or not note_path.is_file()
+                or note_path.resolve() != note_path
+            ):
+                raise SyncError(
+                    f"Unique note disappeared or changed after preview: {note_path}"
+                )
+        all_note_keys.update(write.note_keys)
+
         if write.original is None:
-            if write.path.exists():
+            if write.path.exists() or write.path.is_symlink():
                 raise SyncError(f"Target appeared after preview: {write.path}")
             continue
         try:
@@ -1783,34 +1897,73 @@ def validate_snapshots(
         if current != write.original.data:
             raise SyncError(f"Target changed after preview: {write.path}")
 
+    if config is not None and all_note_keys:
+        for daily in discover_daily_notes(config):
+            if daily.link_keys & all_note_keys:
+                raise SyncError(
+                    "Vault daily notes changed after preview: "
+                    f"link already present in {daily.snapshot.path}"
+                )
+
+
+def _mkdir_tracking(parent: Path, created_dirs: list[Path]) -> None:
+    """Create missing directories up to ``parent`` and record newly created ones."""
+
+    missing: list[Path] = []
+    cur = parent
+    while not cur.exists():
+        missing.append(cur)
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    for directory in reversed(missing):
+        directory.mkdir(exist_ok=True)
+        created_dirs.append(directory)
+
+
+def _cleanup_empty_dirs(created_dirs: Sequence[Path]) -> None:
+    """Remove empty directories from ``created_dirs`` in reverse creation order."""
+
+    for directory in reversed(created_dirs):
+        with contextlib.suppress(OSError):
+            directory.rmdir()
+
 
 def apply_writes(
-    writes: Sequence[PlannedWrite], template: FileSnapshot | None = None
+    writes: Sequence[PlannedWrite],
+    template: FileSnapshot | None = None,
+    *,
+    config: DailyNoteConfig | None = None,
 ) -> None:
-    """Validate, stage, and atomically replace selected daily notes.
+    """Validate, stage, and commit selected daily notes with POSIX safety guards.
 
-    Every complete output is written and flushed to a sibling temporary file with
-    the intended permission bits. Snapshots are checked before staging and again
-    immediately before replacement to narrow the race window. Replacement is
-    atomic per file; the operation is not a transactional multi-file commit.
-
-    Args:
-        writes: Complete target contents produced from preview snapshots.
-        template: Template snapshot required by selected creations, if any.
-
-    Raises:
-        SyncError: If validation, staging, permission changes, or replacement fails.
+    Acquires an advisory per-vault ``fcntl.flock`` (when ``config`` is supplied)
+    across final validation and commit so concurrent CLI runs are serialized.
+    New daily notes (``original is None``) are committed via kernel-atomic
+    ``os.link(tmp, target)`` + ``os.unlink(tmp)`` so concurrent external creation
+    fails with ``EEXIST``. Existing daily notes re-verify ``(st_ino, st_mtime_ns,
+    st_size)`` immediately before each ``os.replace``. On partial batch failure,
+    raises ``SyncError`` listing exact committed vs pending paths and removes
+    leftover temporary files and newly created empty parent directories.
     """
 
     if not writes:
         return
 
-    # Reject stale plans before doing even temporary-file work.
+    # Reject stale targets, notes, or template before doing temporary-file work.
     validate_snapshots(writes, template)
-    staged: list[tuple[Path, Path]] = []
+    staged: list[tuple[Path, PlannedWrite]] = []
+    created_dirs: list[Path] = []
+    committed: list[Path] = []
+    lock_ctx = (
+        vault_lock(config.vault)
+        if config is not None
+        else contextlib.nullcontext()
+    )
+
     try:
         for write in writes:
-            write.path.parent.mkdir(parents=True, exist_ok=True)
+            _mkdir_tracking(write.path.parent, created_dirs)
             descriptor, temporary_name = tempfile.mkstemp(
                 prefix=f".{write.path.name}.",
                 suffix=".tmp",
@@ -1826,19 +1979,60 @@ def apply_writes(
             except BaseException:
                 temporary.unlink(missing_ok=True)
                 raise
-            staged.append((temporary, write.path))
+            staged.append((temporary, write))
 
-        # Recheck after staging to catch edits made during potentially slow I/O.
-        validate_snapshots(writes, template)
-        for temporary, target in staged:
-            os.replace(temporary, target)
+        with lock_ctx:
+            # Perform one vault-wide cross-date drift check under lock (O(D)).
+            validate_snapshots(writes, template, config=config)
+            for idx, (temporary, write) in enumerate(staged):
+                if idx > 0:
+                    validate_snapshots(
+                        (write,),
+                        template if write.original is None else None,
+                    )
+                if write.original is None:
+                    # Kernel-atomic creation: fails with FileExistsError (EEXIST)
+                    # if an external process created target after revalidation.
+                    os.link(temporary, write.path)
+                    committed.append(write.path)
+                    temporary.unlink(missing_ok=True)
+                else:
+                    if write.path.resolve() != write.path:
+                        raise SyncError(
+                            f"Target path changed immediately before commit: {write.path}"
+                        )
+                    if (
+                        write.original.stat_sig != (0, 0, 0)
+                        and _stat_signature(write.path)
+                        != write.original.stat_sig
+                    ):
+                        raise SyncError(
+                            f"Target changed immediately before commit: {write.path}"
+                        )
+                    os.replace(temporary, write.path)
+                    committed.append(write.path)
     except (OSError, SyncError) as error:
+        if committed:
+            pending = [
+                str(write.path)
+                for _, write in staged
+                if write.path not in committed
+            ]
+            done_str = ", ".join(str(p) for p in committed)
+            pending_str = ", ".join(pending)
+            raise SyncError(
+                f"Could not apply daily-note updates: {error} "
+                f"(committed: [{done_str}]; pending: [{pending_str}])"
+            ) from error
         raise SyncError(
             f"Could not apply daily-note updates: {error}"
         ) from error
     finally:
         for temporary, _ in staged:
-            temporary.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+        if len(committed) < len(writes):
+            _cleanup_empty_dirs(created_dirs)
 
 
 def _parse_cli_date(value: str) -> date:
@@ -2057,6 +2251,7 @@ def main(
             template
             if any(write.original is None for write in writes)
             else None,
+            config=config,
         )
     except SyncError as error:
         print(f"Error: {error}", file=error_output)
