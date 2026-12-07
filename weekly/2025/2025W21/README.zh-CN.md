@@ -986,8 +986,6 @@ howie.serious @howie\_serious [2025-05-21](https://x.com/howie_serious/status/19
 
 > Most expensive gaming console I own. Game selection is pretty limited due to the poor resolution. They went overkill on ethernet connectivity but forgot about other ports, I can't even plug in my gamepad. But it has RGB. 9/10
 
-<video playsinline="" poster="https://external-preview.redd.it/playing-snake-on-etherlighting-switch-v0-N3E1OHc1Z2RzMGljMSwXEvI3DXZR5zH62LMJkIAs3RZ1A-r8h7pa2RAwKori.png?width=640&amp;crop=smart&amp;format=pjpg&amp;auto=webp&amp;s=cf6009c709330d9ef81360681e8c7fc03e1784c4" preload="none" tabindex="-1" style="object-fit: contain;" src="blob:https://www.reddit.com/a3e49395-4af1-4f8a-8cfe-0e1b07544056"></video>
-
 ## 摘录
 
 [No docs, no bugs](https://simonwillison.net/2025/May/22/no-docs-no-bugs/) by Simon Willison
