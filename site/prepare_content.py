@@ -8,7 +8,9 @@ emits Hugo Leaf/Branch bundles under ``site/.build/content.{zh-cn,en}/``.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
+import hashlib
 import html
 import os
 import re
@@ -20,6 +22,11 @@ import urllib.parse
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    fcntl = None  # type: ignore[assignment]
 
 REPO_GITHUB_URL = "https://github.com/corenel/today-i-learned"
 
@@ -94,6 +101,35 @@ WIKILINK_RE = re.compile(
     r"(?<![A-Za-z0-9_!\[\]])\[\[(?P<wikilink>[^\[\]\n\x00]+)\]\]"
 )
 INLINE_TOKEN_RE = re.compile(f"{MD_LINK_RE.pattern}|{WIKILINK_RE.pattern}")
+LINK_DEST_SUFFIX_RE = re.compile(
+    r"\((?P<dest>(?:[^()\s\x00]|\([^()\s\x00]*\))+)"
+    r"(?P<title>[ \t]+(?:\"(?:[^\"\\\n\x00]|\\[^\n\x00])*\"|'(?:[^'\\\n\x00]|\\[^\n\x00])*'))?\)"
+)
+MALFORMED_SCHEME_RE = re.compile(
+    r"^(?:ttps?|htps?|htpp|htp)://", re.IGNORECASE
+)
+WEEKLY_RUBRIC_HEADINGS = frozenset(
+    {
+        "专题",
+        "有趣的事与物",
+        "摘录",
+        "学术研究",
+        "技术与互联网",
+        "软件与开发",
+        "生成式人工智能",
+        "人工智能",
+        "计算机系统",
+        "机器学习",
+        "机器人",
+        "播客",
+        "其他",
+        "Topics",
+        "Interesting Things",
+        "Academic Research",
+        "Excerpts",
+    }
+)
+BYLINE_RE = re.compile(r"^by\s+(?:@|\[@)", re.IGNORECASE)
 _DEFAULT_SPAN_TOKEN_RE = re.compile(r"\x00:(\d+):\x00")
 
 
@@ -224,14 +260,13 @@ def discover_notes(
 ) -> list[NoteEntry]:
     """Dynamically discover all weekly and topic note directories under repo_root."""
     notes: list[NoteEntry] = []
-    top_exclude = EXCLUDED_TOP_DIRS | {"README.md", "README.zh-CN.md"}
 
     for child in _iter_safe_subdirs(
         repo_root,
         repo_root,
         "category directory",
         errors,
-        exclude=top_exclude,
+        exclude=EXCLUDED_TOP_DIRS,
         skip_root_files=True,
     ):
         if child.name == "weekly":
@@ -384,7 +419,7 @@ def iter_markdown_lines(
         if in_fence:
             if (
                 stripped.startswith(fence_char * fence_len)
-                and stripped.strip(fence_char + " \t") == ""
+                and stripped.strip(fence_char) == ""
             ):
                 in_fence = False
             yield line, False
@@ -439,6 +474,140 @@ def collect_heading_slugs(markdown_text: str) -> dict[str, str]:
         heading_map.setdefault(normalized_key, final_slug)
 
     return heading_map
+
+
+def _clean_plain_text(text: str) -> str:
+    """Strip lightweight inline Markdown syntax into clean single-line text."""
+    cleaned = MD_LINK_RE.sub(
+        lambda m: "" if m.group("bang") == "!" else m.group("text"),
+        text,
+    )
+    cleaned = WIKILINK_RE.sub(
+        lambda m: m.group("wikilink").split("|")[-1].lstrip("#").strip(),
+        cleaned,
+    )
+    cleaned = re.sub(r"\\([\\`*_{}\[\]()#+\-.!])", r"\1", cleaned)
+    cleaned = cleaned.replace("`", "")
+    cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", cleaned)
+    cleaned = re.sub(r"__([^_]+)__", r"\1", cleaned)
+    cleaned = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"\1", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def extract_feed_outline(
+    markdown_text: str,
+    *,
+    limit: int = 25,
+) -> list[tuple[str, str]]:
+    """Extract bounded weekly article outline items with deduplicated slugs.
+
+    Prefers H4 (``####``) article headings used across weekly digests and falls
+    back to non-rubric H3 headings only when a document has no H4 headings.
+    """
+    seen_counts: dict[str, int] = {}
+    h4_items: list[tuple[str, str]] = []
+    h3_fallback: list[tuple[str, str]] = []
+
+    for line, is_prose in iter_markdown_lines(markdown_text.splitlines()):
+        if not is_prose:
+            continue
+        m_heading = HEADING_RE.match(line)
+        if not m_heading:
+            continue
+        level = len(m_heading.group(1))
+        raw_title = m_heading.group(2).strip()
+        base_slug = github_heading_slug(raw_title)
+        if not base_slug:
+            continue
+        count = seen_counts.get(base_slug, 0)
+        seen_counts[base_slug] = count + 1
+        final_slug = base_slug if count == 0 else f"{base_slug}-{count}"
+
+        clean_title = _clean_plain_text(raw_title)
+        if not clean_title:
+            continue
+        if level == 4:
+            h4_items.append((clean_title, final_slug))
+        elif level == 3 and clean_title not in WEEKLY_RUBRIC_HEADINGS:
+            h3_fallback.append((clean_title, final_slug))
+
+    items = h4_items if h4_items else h3_fallback
+    return items[:limit]
+
+
+def _truncate_text(text: str, max_len: int) -> str:
+    """Truncate text cleanly to at most max_len characters."""
+    if len(text) <= max_len:
+        return text
+    if max_len <= 1:
+        return text[:max_len]
+    cut = text[: max_len - 1]
+    if cut[-1].isascii() and cut[-1].isalnum() and " " in cut:
+        last_space = cut.rfind(" ")
+        if last_space >= max(0, len(cut) - 30):
+            cut = cut[:last_space]
+    return cut.rstrip(" 、,;；:：-—") + "…"
+
+
+def extract_description(
+    lines: list[str],
+    *,
+    is_weekly: bool,
+    outline: list[tuple[str, str]],
+    lang: str,
+    max_len: int = 180,
+) -> str:
+    """Derive a clean single-line summary for HTML meta tags and feeds."""
+    if is_weekly and outline:
+        sep = "、" if lang == "zh-cn" else ", "
+        suffix = " 等技术阅读汇总" if lang == "zh-cn" else ", and more."
+        picked: list[str] = []
+        budget = max_len - len(suffix)
+        for text, _ in outline:
+            candidate = sep.join([*picked, text])
+            if picked and len(candidate) > budget:
+                break
+            picked.append(text)
+            if len(candidate) >= budget:
+                break
+        summary = sep.join(picked)
+        if len(outline) > len(picked):
+            summary = _truncate_text(summary, max(1, budget)) + suffix
+        return _truncate_text(summary, max_len)
+
+    paragraph_parts: list[str] = []
+    for line, is_prose in iter_markdown_lines(lines):
+        if not is_prose:
+            if paragraph_parts:
+                break
+            continue
+        stripped = line.strip()
+        if not stripped:
+            if paragraph_parts:
+                break
+            continue
+        if (
+            HEADING_RE.match(stripped)
+            or BYLINE_RE.match(stripped)
+            or stripped.startswith((">", "|", "<", "!["))
+            or THEMATIC_BREAK_RE.match(stripped)
+            or LIST_ITEM_PREFIX_RE.match(stripped)
+        ):
+            if paragraph_parts:
+                break
+            continue
+        paragraph_parts.append(stripped)
+
+    if paragraph_parts:
+        plain = _clean_plain_text(" ".join(paragraph_parts))
+        if plain:
+            return _truncate_text(plain, max_len)
+
+    if outline:
+        sep = "、" if lang == "zh-cn" else ", "
+        return _truncate_text(sep.join(t for t, _ in outline[:5]), max_len)
+    return ""
 
 
 def extract_title_and_normalize_h1(
@@ -673,6 +842,19 @@ def _transform_inline_segments(
             pos = run_end
             continue
 
+        # 1b. Skip Markdown link/image destinations & titles `(dest "title")`
+        # so `$...$` inside URLs or titles is never rewritten or masked.
+        if (
+            ch == "]"
+            and not _is_escaped(line, pos)
+            and pos + 1 < length
+            and line[pos + 1] == "("
+        ):
+            m_dest = LINK_DEST_SUFFIX_RE.match(line, pos + 1)
+            if m_dest:
+                pos = m_dest.end()
+                continue
+
         # 2. Existing \(...\) inline math spans.
         if line.startswith(r"\(", pos) and not _is_escaped(line, pos):
             close_idx = _find_unescaped_token(line, pos + 2, r"\)")
@@ -710,14 +892,24 @@ def _transform_inline_segments(
                 pos += 1
                 continue
 
-            # Abort if the next $ is $$, preceded by whitespace, or followed
-            # by a digit so currency figures stay literal and later math survives.
+            # Abort if an unescaped backtick lies between the two `$` tokens,
+            # or if the next $ is $$, preceded by whitespace, or followed by a
+            # digit so code spans and currency figures stay literal.
+            crosses_backtick = any(
+                line[i] == "`" and not _is_escaped(line, i)
+                for i in range(pos + 1, close_idx)
+            )
             is_double = close_idx + 1 < length and line[close_idx + 1] == "$"
             preceded_by_ws = line[close_idx - 1].isspace()
             followed_by_digit = (
                 close_idx + 1 < length and "0" <= line[close_idx + 1] <= "9"
             )
-            if is_double or preceded_by_ws or followed_by_digit:
+            if (
+                crosses_backtick
+                or is_double
+                or preceded_by_ws
+                or followed_by_digit
+            ):
                 pos += 1
                 continue
 
@@ -830,6 +1022,10 @@ def _validate_local_image(
     broken_links_out: list[str],
 ) -> None:
     """Validate a local relative image path in a staged Markdown document."""
+    if MALFORMED_SCHEME_RE.match(dest):
+        broken_links_out.append(f"{rel_source}: malformed URL scheme `{dest}`")
+        return
+
     if dest.lower().startswith(
         ("http://", "https://", "data:", "blob:", "#", "/")
     ):
@@ -842,7 +1038,7 @@ def _validate_local_image(
         )
         return
 
-    path_part = dest.split("#", 1)[0].split("?", 1)[0]
+    path_part = urllib.parse.urlsplit(dest).path
     unquoted = urllib.parse.unquote(path_part)
     rel_path = Path(unquoted)
     candidate = source_file.parent / rel_path
@@ -939,6 +1135,13 @@ def rewrite_links_and_wikilinks(
             )
             return match.group(0)
 
+        # Reject obvious typo URL schemes such as `ttps://` or `htp://`.
+        if MALFORMED_SCHEME_RE.match(dest):
+            broken_links_out.append(
+                f"{rel_source}: malformed URL scheme `{dest}`"
+            )
+            return match.group(0)
+
         # Never rewrite external/anchor/mailto links.
         if dest.startswith(("http://", "https://", "mailto:", "#", "/")):
             return match.group(0)
@@ -955,7 +1158,25 @@ def rewrite_links_and_wikilinks(
         ):
             return match.group(0)
 
-        resolved = (source_file.parent / decoded_path).resolve()
+        raw_candidate = source_file.parent / decoded_path
+        norm_root = Path(os.path.normpath(repo_root))
+        norm_candidate = Path(os.path.normpath(raw_candidate))
+        has_raw_symlink = False
+        cur_step = source_file.parent
+        for part in Path(decoded_path).parts:
+            cur_step = cur_step / part
+            if part not in (".", "..") and cur_step.is_symlink():
+                has_raw_symlink = True
+                break
+        if has_raw_symlink or not _is_safe_repo_path(
+            norm_candidate, norm_root
+        ):
+            broken_links_out.append(
+                f"{rel_source}: symlinked or escaping link target `{dest}`"
+            )
+            return match.group(0)
+
+        resolved = norm_candidate.resolve()
         try:
             rel_resolved = resolved.relative_to(resolved_root)
         except ValueError:
@@ -1009,8 +1230,15 @@ def rewrite_links_and_wikilinks(
 
 
 def yaml_quote(value: str) -> str:
-    """Safely format a scalar string for YAML frontmatter."""
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    """Safely format a single-line scalar string for YAML frontmatter."""
+    cleaned = (
+        value.replace("\r", " ")
+        .replace("\n", " ")
+        .replace("\t", " ")
+        .replace("\u2028", " ")
+        .replace("\u2029", " ")
+    )
+    escaped = cleaned.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
 
 
@@ -1018,21 +1246,39 @@ def build_frontmatter(
     *,
     title: str,
     link_title: str | None = None,
+    description: str | None = None,
     date_iso: str | None = None,
     weight: int | None = None,
     translation_key: str | None = None,
+    source_path: str | None = None,
+    category_label_value: str | None = None,
+    year: str | None = None,
+    feed_outline: list[tuple[str, str]] | None = None,
     book_collapse_section: bool | None = None,
 ) -> str:
     """Serialize deterministic YAML frontmatter."""
     lines = ["---", f"title: {yaml_quote(title)}"]
     if link_title:
         lines.append(f"linkTitle: {yaml_quote(link_title)}")
+    if description:
+        lines.append(f"description: {yaml_quote(description)}")
     if date_iso:
         lines.append(f"date: {date_iso}")
     if weight is not None:
         lines.append(f"weight: {weight}")
     if translation_key:
         lines.append(f"translationKey: {yaml_quote(translation_key)}")
+    if source_path:
+        lines.append(f"sourcePath: {yaml_quote(source_path)}")
+    if category_label_value:
+        lines.append(f"categoryLabel: {yaml_quote(category_label_value)}")
+    if year:
+        lines.append(f"year: {yaml_quote(year)}")
+    if feed_outline:
+        lines.append("feedOutline:")
+        for item_text, item_anchor in feed_outline:
+            lines.append(f"  - text: {yaml_quote(item_text)}")
+            lines.append(f"    anchor: {yaml_quote(item_anchor)}")
     if book_collapse_section is not None:
         lines.append(
             f"bookCollapseSection: {'true' if book_collapse_section else 'false'}"
@@ -1097,6 +1343,9 @@ def stage_single_document(
     link_title: str | None = None,
     date_iso: str | None = None,
     weight: int | None = None,
+    category_label_value: str | None = None,
+    year: str | None = None,
+    is_weekly: bool = False,
 ) -> str:
     """Transform and write one Markdown document into the staged Hugo content tree."""
     raw_text = source_file.read_text(encoding="utf-8")
@@ -1111,6 +1360,13 @@ def stage_single_document(
 
     body = "\n".join(lines).lstrip("\n") + "\n"
     heading_slugs = collect_heading_slugs(body)
+    outline = extract_feed_outline(body) if is_weekly else []
+    description = extract_description(
+        lines,
+        is_weekly=is_weekly,
+        outline=outline,
+        lang=lang,
+    )
     body = rewrite_links_and_wikilinks(
         body,
         repo_root=ctx.repo_root,
@@ -1123,12 +1379,26 @@ def stage_single_document(
         broken_links_out=ctx.errors,
     )
 
+    try:
+        source_path = (
+            source_file.resolve()
+            .relative_to(ctx.repo_root.resolve())
+            .as_posix()
+        )
+    except ValueError:
+        source_path = None
+
     frontmatter = build_frontmatter(
         title=title,
         link_title=link_title,
+        description=description or None,
         date_iso=date_iso,
         weight=weight,
         translation_key=translation_key,
+        source_path=source_path,
+        category_label_value=category_label_value,
+        year=year,
+        feed_outline=outline or None,
     )
     dest_file.parent.mkdir(parents=True, exist_ok=True)
     dest_file.write_text(frontmatter + body, encoding="utf-8")
@@ -1145,6 +1415,7 @@ def _stage_note_variant(
 ) -> tuple[str, int]:
     """Stage one language variant of a note bundle and link its assets."""
     dest_bundle = content_dir / entry.rel_dir
+    note_year = entry.year or (entry.date_iso[:4] if entry.date_iso else None)
     title = stage_single_document(
         ctx,
         source_file=source_file,
@@ -1157,6 +1428,9 @@ def _stage_note_variant(
         date_iso=entry.date_iso,
         weight=entry.weight,
         translation_key=entry.rel_dir.as_posix(),
+        category_label_value=category_label(entry.category, lang),
+        year=note_year,
+        is_weekly=(entry.category == "weekly"),
     )
     if not title.strip():
         ctx.errors.append(f"Empty title extracted for {source_file}")
@@ -1364,17 +1638,165 @@ def prepare_site(repo_root: Path, output_dir: Path) -> CheckReport:
         content_dir=en_content_dir, lang="en", staged_entries=en_staged
     )
 
-    # Verify zero sidecar / dotfile leaks in staged output.
-    for leaked in output_dir.rglob(".*"):
-        if leaked.is_file():
-            report.errors.append(
-                f"Hidden sidecar file leaked into staged output: {leaked}"
-            )
+    # Verify zero sidecar / dotfile leaks inside staged content trees.
+    for tree in (zh_content_dir, en_content_dir):
+        for candidate in tree.rglob("*"):
+            rel_parts = candidate.relative_to(tree).parts
+            if (
+                any(part.startswith(".") for part in rel_parts)
+                and candidate.is_file()
+            ):
+                report.errors.append(
+                    f"Hidden sidecar file leaked into staged output: {candidate}"
+                )
 
     if report.zh_notes == 0 and report.en_notes == 0:
         report.errors.append("No publishable notes were discovered.")
 
     return report
+
+
+@contextlib.contextmanager
+def _destination_lock(path: Path) -> Iterator[None]:
+    """Serialize directory swaps targeting ``path`` via an advisory flock."""
+    if fcntl is None:  # pragma: no cover - non-POSIX fallback
+        yield
+        return
+    digest = hashlib.sha256(str(path.resolve()).encode("utf-8")).hexdigest()[
+        :16
+    ]
+    lock_file = Path(tempfile.gettempdir()) / f"til-dir-{digest}.lock"
+    handle = lock_file.open("a+", encoding="utf-8")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+def recover_interrupted_swap(target_dir: Path) -> None:
+    """Restore an interrupted 2-rename swap backup and sweep stale backups."""
+    parent = target_dir.parent
+    if not parent.is_dir():
+        return
+    base = target_dir.name.lstrip(".") or target_dir.name
+    old_prefix = f".{base}.old."
+
+    old_dirs = sorted(
+        (
+            p
+            for p in parent.iterdir()
+            if p.name.startswith(old_prefix)
+            and p.name[len(old_prefix) :].isascii()
+            and p.name[len(old_prefix) :].isdigit()
+            and not p.is_symlink()
+            and p.is_dir()
+        ),
+        key=lambda p: p.stat().st_mtime_ns,
+        reverse=True,
+    )
+    if old_dirs and not target_dir.exists() and not target_dir.is_symlink():
+        restored = old_dirs.pop(0)
+        os.rename(restored, target_dir)
+
+    for stale in old_dirs:
+        shutil.rmtree(stale, ignore_errors=True)
+
+
+def swap_directory_with_rollback(tmp_dir: Path, target_dir: Path) -> None:
+    """Replace target_dir with tmp_dir using a POSIX 2-rename swap with rollback."""
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    if not target_dir.exists() and not target_dir.is_symlink():
+        os.rename(tmp_dir, target_dir)
+        return
+
+    base = target_dir.name.lstrip(".") or target_dir.name
+    old_dir = target_dir.parent / f".{base}.old.{os.getpid()}"
+    if old_dir.exists():
+        shutil.rmtree(old_dir)
+    os.rename(target_dir, old_dir)
+    try:
+        os.rename(tmp_dir, target_dir)
+    except BaseException:
+        if not target_dir.exists() and old_dir.exists():
+            os.rename(old_dir, target_dir)
+        raise
+    shutil.rmtree(old_dir, ignore_errors=True)
+
+
+def _resolve_non_symlink_path(path: Path, label: str) -> Path:
+    """Normalize ``path`` while rejecting a symlink at the target itself."""
+    if path.is_symlink():
+        raise ValueError(f"{label} must not be a symlink: {path}")
+    normalized = Path(os.path.normpath(path.parent.resolve() / path.name))
+    if normalized.is_symlink():
+        raise ValueError(f"{label} must not be a symlink: {path}")
+    return normalized
+
+
+def locked_swap_directory(src_dir: Path, dst_dir: Path) -> None:
+    """Recover any interrupted backup and swap src_dir into dst_dir under flock."""
+    src = _resolve_non_symlink_path(src_dir, "Source directory")
+    dst = _resolve_non_symlink_path(dst_dir, "Destination directory")
+    if not src.is_dir():
+        raise FileNotFoundError(f"Source directory does not exist: {src}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with _destination_lock(dst):
+        if dst.is_symlink():
+            raise ValueError(
+                f"Destination directory must not be a symlink: {dst}"
+            )
+        recover_interrupted_swap(dst)
+        swap_directory_with_rollback(src, dst)
+
+
+def stage_site_safely(repo_root: Path, output_dir: Path) -> CheckReport:
+    """Stage content trees in a temp dir and swap only content.{zh-cn,en} under flock."""
+    repo_root = repo_root.resolve()
+    output_dir = _resolve_non_symlink_path(
+        output_dir, "Output staging directory"
+    )
+    if output_dir == repo_root:
+        raise ValueError(
+            "Output staging directory must not be the repository root."
+        )
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    zh_dst = _resolve_non_symlink_path(
+        output_dir / "content.zh-cn", "Staging content directory"
+    )
+    en_dst = _resolve_non_symlink_path(
+        output_dir / "content.en", "Staging content directory"
+    )
+
+    with _destination_lock(output_dir):
+        if zh_dst.is_symlink() or en_dst.is_symlink():
+            raise ValueError(
+                "Staging content directory must not be a symlink."
+            )
+        recover_interrupted_swap(zh_dst)
+        recover_interrupted_swap(en_dst)
+        for item in output_dir.iterdir():
+            if item.name.startswith(".til-stage.tmp."):
+                shutil.rmtree(item, ignore_errors=True)
+
+        tmp_dir = Path(
+            tempfile.mkdtemp(
+                prefix=".til-stage.tmp.",
+                dir=output_dir,
+            )
+        )
+        try:
+            report = prepare_site(repo_root, tmp_dir)
+            if not report.errors:
+                swap_directory_with_rollback(tmp_dir / "content.zh-cn", zh_dst)
+                swap_directory_with_rollback(tmp_dir / "content.en", en_dst)
+            return report
+        finally:
+            if tmp_dir.exists():
+                shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -1399,21 +1821,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Validate content discovery, links, metadata, and sidecar exclusion without mutating site/.build.",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--swap-dir",
+        nargs=2,
+        metavar=("SRC", "DST"),
+        type=Path,
+        default=None,
+        help="Atomically replace directory DST with SRC under a destination lock.",
+    )
+    args = parser.parse_args(argv)
+    if args.swap_dir is not None and (args.check or args.out is not None):
+        parser.error("--swap-dir cannot be combined with --check or --out")
+    if args.check and args.out is not None:
+        parser.error("--check cannot be combined with --out")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.swap_dir is not None:
+        src_dir, dst_dir = args.swap_dir
+        locked_swap_directory(src_dir, dst_dir)
+        return 0
+
     repo_root = args.root.resolve()
 
     if args.check:
         with tempfile.TemporaryDirectory(prefix="til-check-") as tmpdir:
             report = prepare_site(repo_root, Path(tmpdir))
     else:
-        output_dir = (
-            args.out.resolve() if args.out else (repo_root / "site" / ".build")
-        )
-        report = prepare_site(repo_root, output_dir)
+        output_dir = args.out if args.out else (repo_root / "site" / ".build")
+        report = stage_site_safely(repo_root, output_dir)
 
     mode = "CHECK" if args.check else "STAGE"
     print(

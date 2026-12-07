@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -146,6 +147,12 @@ class TestPrepareContentHelpers(unittest.TestCase):
             "$$\n"
             "S_\\sigma[z](x,y) = [[1]]\n"
             "$$\n"
+            "\n"
+            "~~~\n"
+            "~~~ ~\n"
+            "# still not a heading\n"
+            "[[still_ignored]]\n"
+            "~~~\n"
         )
         heading_slugs = pc.collect_heading_slugs(src)
         self.assertEqual(list(heading_slugs.keys()), ["标题"])
@@ -747,9 +754,11 @@ class TestPrepareContentHelpers(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            plan_dir = root / ".agents" / "supp-github-pages"
+            plan_dir = root / ".agents" / "internal"
             plan_dir.mkdir(parents=True)
-            (plan_dir / "PLAN.md").write_text("# Plan\n", encoding="utf-8")
+            (plan_dir / "notes.md").write_text(
+                "# Internal\n", encoding="utf-8"
+            )
 
             stub_only_dir = root / "robotics" / "20260301-stub-only"
             stub_only_dir.mkdir(parents=True)
@@ -761,7 +770,7 @@ class TestPrepareContentHelpers(unittest.TestCase):
             w48 = root / "weekly" / "2026" / "2026W48"
             w48.mkdir(parents=True)
             src = (
-                "See [Plan](../../../.agents/supp-github-pages/PLAN.md) and "
+                "See [Notes](../../../.agents/internal/notes.md) and "
                 "[Stub](../../../robotics/20260301-stub-only/README.md).\n"
             )
             source_file = w48 / "README.zh-CN.md"
@@ -786,14 +795,12 @@ class TestPrepareContentHelpers(unittest.TestCase):
 
         self.assertEqual(len(errors), 2)
         self.assertTrue(
-            any(".agents/supp-github-pages/PLAN.md" in err for err in errors)
+            any(".agents/internal/notes.md" in err for err in errors)
         )
         self.assertTrue(
             any("20260301-stub-only/README.md" in err for err in errors)
         )
-        self.assertIn(
-            "[Plan](../../../.agents/supp-github-pages/PLAN.md)", out
-        )
+        self.assertIn("[Notes](../../../.agents/internal/notes.md)", out)
         self.assertIn(
             "[Stub](../../../robotics/20260301-stub-only/README.md)", out
         )
@@ -1514,6 +1521,446 @@ class TestPrepareSiteEndToEnd(unittest.TestCase):
             self.assertIn(expected_msg, stderr_bad)
             self.assertNotIn("scratch", stderr_bad)
             self.assertFalse((root / "site" / ".build").exists())
+
+    def test_inline_math_never_crosses_backtick_or_corrupts_link_dest_and_title(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src_dir = root / "machine-learning" / "20250312-src"
+            tgt_dir = root / "machine-learning" / "20250311-tgt"
+            assets_dir = src_dir / "README.zh-CN.assets"
+            assets_dir.mkdir(parents=True)
+            tgt_dir.mkdir(parents=True)
+            (assets_dir / "cost_$a$_$b$.webp").write_bytes(b"RIFF")
+            (tgt_dir / "README.zh-CN.md").write_text(
+                "# Target\n", encoding="utf-8"
+            )
+            source_file = src_dir / "README.zh-CN.md"
+            src = (
+                "Cost is $5 (see `$HOME` var) and formula $x$.\n"
+                "Ext [url](https://example.com/a$b$c) and "
+                '[ref](../20250311-tgt/README.zh-CN.md "cost $x$").\n'
+                "![img](README.zh-CN.assets/cost_$a$_$b$.webp)\n"
+            )
+            source_file.write_text(src, encoding="utf-8")
+
+            notes = pc.discover_notes(root)
+            source_routes, unpublished_stubs = pc.build_source_routes(
+                root, notes
+            )
+            errors: list[str] = []
+            out = pc.rewrite_links_and_wikilinks(
+                src,
+                repo_root=root,
+                source_file=source_file,
+                source_rel_dir=Path("machine-learning/20250312-src"),
+                source_lang="zh-cn",
+                source_routes=source_routes,
+                unpublished_stubs=unpublished_stubs,
+                heading_slugs={},
+                broken_links_out=errors,
+            )
+
+        self.assertEqual(errors, [])
+        self.assertIn(
+            r"Cost is $5 (see `$HOME` var) and formula \(x\).",
+            out,
+        )
+        self.assertIn("[url](https://example.com/a$b$c)", out)
+        self.assertIn('[ref](../20250311-tgt/ "cost $x$")', out)
+        self.assertIn("![img](README.zh-CN.assets/cost_$a$_$b$.webp)", out)
+
+    def test_malformed_url_scheme_and_symlinked_md_link_rejected(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "LICENSE").write_text("MIT\n", encoding="utf-8")
+            w48 = root / "weekly" / "2026" / "2026W48"
+            w48.mkdir(parents=True)
+            (w48 / "alias.md").symlink_to(root / "LICENSE")
+            source_file = w48 / "README.zh-CN.md"
+            src = (
+                "Typo [a](ttps://example.com/a) and [b](HTP://example.com/b) "
+                "and ![img](htps://example.com/pic.png) and "
+                "[sym](alias.md).\n"
+            )
+            source_file.write_text(src, encoding="utf-8")
+
+            notes = pc.discover_notes(root)
+            source_routes, unpublished_stubs = pc.build_source_routes(
+                root, notes
+            )
+            errors: list[str] = []
+            pc.rewrite_links_and_wikilinks(
+                src,
+                repo_root=root,
+                source_file=source_file,
+                source_rel_dir=Path("weekly/2026/2026W48"),
+                source_lang="zh-cn",
+                source_routes=source_routes,
+                unpublished_stubs=unpublished_stubs,
+                heading_slugs={},
+                broken_links_out=errors,
+            )
+
+        self.assertEqual(len(errors), 4)
+        self.assertTrue(any("ttps://example.com/a" in e for e in errors))
+        self.assertTrue(any("HTP://example.com/b" in e for e in errors))
+        self.assertTrue(any("htps://example.com/pic.png" in e for e in errors))
+        self.assertTrue(any("alias.md" in e for e in errors))
+
+    def test_stage_site_safely_preserves_previous_output_and_rolls_back(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "site" / ".build"
+            root.mkdir()
+            self._create_mini_repo(root)
+
+            # First valid run populates output directory.
+            first = pc.stage_site_safely(root, out)
+            self.assertEqual(first.errors, [])
+            marker = out / "content.zh-cn" / "_index.md"
+            original_home = marker.read_text(encoding="utf-8")
+
+            # Introduce a broken link: stage_site_safely must fail WITHOUT
+            # clobbering the previous valid staged output or leaving temp dirs.
+            (root / "README.zh-CN.md").write_text(
+                "# Broken\n\n- [Bad](./weekly/2026/2026W99/README.zh-CN.md)\n",
+                encoding="utf-8",
+            )
+            second = pc.stage_site_safely(root, out)
+            self.assertTrue(second.errors)
+            self.assertEqual(marker.read_text(encoding="utf-8"), original_home)
+            leftovers = [
+                p.name
+                for p in out.iterdir()
+                if p.name.startswith(".til-stage.tmp.")
+                or p.name.startswith(".content.")
+            ]
+            self.assertEqual(leftovers, [])
+
+            # Sibling .DS_Store inside output_dir must not trigger false leak error.
+            (out / ".DS_Store").write_bytes(b"DS")
+            (root / "README.zh-CN.md").write_text(
+                "# Today I Learned\n\nClean home intro paragraph.\n",
+                encoding="utf-8",
+            )
+            third = pc.prepare_site(root, out)
+            self.assertEqual(third.errors, [])
+
+            # Direct rollback test on swap_directory_with_rollback (also checks
+            # single-dot `.build.old.*` naming on dot-prefixed targets).
+            good_dir = Path(tmp) / ".build"
+            good_dir.mkdir()
+            (good_dir / "keep.txt").write_text("previous", encoding="utf-8")
+            missing_tmp = Path(tmp) / ".build.tmp.missing"
+            with self.assertRaises(OSError):
+                pc.swap_directory_with_rollback(missing_tmp, good_dir)
+            self.assertEqual(
+                (good_dir / "keep.txt").read_text(encoding="utf-8"),
+                "previous",
+            )
+            self.assertFalse(
+                any(
+                    p.name.startswith("..build")
+                    for p in good_dir.parent.iterdir()
+                )
+            )
+
+            # Interrupted swap recovery: missing `content.zh-cn` with sibling
+            # `.content.zh-cn.old.99999` + `.til-stage.tmp.99999` recovers
+            # `content.zh-cn` and sweeps stale dirs even when validation fails.
+            rec_out = Path(tmp) / "rec_site" / ".build"
+            rec_out.mkdir(parents=True)
+            interrupted_old = rec_out / ".content.zh-cn.old.99999"
+            interrupted_old.mkdir()
+            (interrupted_old / "restored.txt").write_text(
+                "recovered", encoding="utf-8"
+            )
+            stale_tmp = rec_out / ".til-stage.tmp.99999"
+            stale_tmp.mkdir()
+            (stale_tmp / "junk.txt").write_text("junk", encoding="utf-8")
+            (root / "README.zh-CN.md").write_text(
+                "# Broken\n\n- [Bad](./weekly/2026/2026W99/README.zh-CN.md)\n",
+                encoding="utf-8",
+            )
+            failed_rec = pc.stage_site_safely(root, rec_out)
+            self.assertTrue(failed_rec.errors)
+            self.assertEqual(
+                (rec_out / "content.zh-cn" / "restored.txt").read_text(
+                    encoding="utf-8"
+                ),
+                "recovered",
+            )
+            self.assertFalse(interrupted_old.exists())
+            self.assertFalse(stale_tmp.exists())
+
+            # Custom --out preserves unrelated files (e.g. hugo.toml, README.md)
+            # and --out == repo_root is rejected.
+            custom_out = Path(tmp) / "custom_site"
+            custom_out.mkdir()
+            (custom_out / "hugo.toml").write_text(
+                'title = "Keep"\n', encoding="utf-8"
+            )
+            (custom_out / "README.md").write_text("# Keep\n", encoding="utf-8")
+            (root / "README.zh-CN.md").write_text(
+                "# Today I Learned\n\nClean home.\n", encoding="utf-8"
+            )
+            ok_custom = pc.stage_site_safely(root, custom_out)
+            self.assertEqual(ok_custom.errors, [])
+            self.assertEqual(
+                (custom_out / "hugo.toml").read_text(encoding="utf-8"),
+                'title = "Keep"\n',
+            )
+            self.assertEqual(
+                (custom_out / "README.md").read_text(encoding="utf-8"),
+                "# Keep\n",
+            )
+            self.assertTrue(
+                (custom_out / "content.zh-cn" / "_index.md").is_file()
+            )
+            self.assertTrue(
+                (custom_out / "content.en" / "_index.md").is_file()
+            )
+
+            with self.assertRaises(ValueError):
+                pc.stage_site_safely(root, root)
+            (root / "site").mkdir(exist_ok=True)
+            with self.assertRaises(ValueError):
+                pc.main(
+                    ["--root", str(root), "--out", str(root / "site" / "..")]
+                )
+
+            # CLI --swap-dir recovers .old.* and swaps cleanly without sweeping
+            # unrelated sibling .tmp.* dirs.
+            swap_parent = Path(tmp) / "swap_area"
+            swap_parent.mkdir()
+            live_sibling_tmp = swap_parent / ".public.tmp.other"
+            live_sibling_tmp.mkdir()
+            (live_sibling_tmp / "active.txt").write_text(
+                "busy", encoding="utf-8"
+            )
+            old_backup = swap_parent / ".public.old.111"
+            old_backup.mkdir()
+            (old_backup / "prev.txt").write_text("prev", encoding="utf-8")
+            new_src = swap_parent / ".public.tmp.222"
+            new_src.mkdir()
+            (new_src / "fresh.txt").write_text("fresh", encoding="utf-8")
+            dst_pub = swap_parent / "public"
+            rc = pc.main(["--swap-dir", str(new_src), str(dst_pub)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                (dst_pub / "fresh.txt").read_text(encoding="utf-8"), "fresh"
+            )
+            self.assertFalse(old_backup.exists())
+            self.assertTrue((live_sibling_tmp / "active.txt").is_file())
+
+    def test_recover_interrupted_swap_only_touches_numeric_pid_dirs(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            area = Path(tmp) / "swap_area"
+            area.mkdir()
+            dst_pub = area / "public"
+
+            # Non-numeric backup dir, regular file, and dangling symlink must stay untouched.
+            manual_backup = area / ".public.old.before-upgrade"
+            manual_backup.mkdir()
+            (manual_backup / "keep.txt").write_text("manual", encoding="utf-8")
+            stray_file = area / ".public.old.123"
+            stray_file.write_text("file", encoding="utf-8")
+            dangling_link = area / ".public.old.456"
+            dangling_link.symlink_to(area / "nonexistent_target")
+
+            # Two genuine numeric PID backup dirs: newest restored, older swept.
+            older_pid = area / ".public.old.100"
+            older_pid.mkdir()
+            (older_pid / "ver.txt").write_text("older", encoding="utf-8")
+            os.utime(older_pid, (1_000_000, 1_000_000))
+            newer_pid = area / ".public.old.200"
+            newer_pid.mkdir()
+            (newer_pid / "ver.txt").write_text("newer", encoding="utf-8")
+            os.utime(newer_pid, (2_000_000, 2_000_000))
+
+            pc.recover_interrupted_swap(dst_pub)
+
+            self.assertEqual(
+                (dst_pub / "ver.txt").read_text(encoding="utf-8"), "newer"
+            )
+            self.assertFalse(older_pid.exists())
+            self.assertFalse(newer_pid.exists())
+            self.assertEqual(
+                (manual_backup / "keep.txt").read_text(encoding="utf-8"),
+                "manual",
+            )
+            self.assertEqual(stray_file.read_text(encoding="utf-8"), "file")
+            self.assertTrue(dangling_link.is_symlink())
+
+    def test_symlink_destinations_rejected_without_touching_referent(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            self._create_mini_repo(root)
+
+            referent = Path(tmp) / "important_dir"
+            referent.mkdir()
+            sentinel = referent / "keep.txt"
+            sentinel.write_text("do not delete", encoding="utf-8")
+
+            # locked_swap_directory must reject symlink dst and leave referent untouched.
+            src_dir = Path(tmp) / "src_dir"
+            src_dir.mkdir()
+            (src_dir / "new.txt").write_text("new", encoding="utf-8")
+            dst_link = Path(tmp) / "dst_link"
+            dst_link.symlink_to(referent)
+            with self.assertRaises(ValueError):
+                pc.locked_swap_directory(src_dir, dst_link)
+            self.assertEqual(
+                sentinel.read_text(encoding="utf-8"), "do not delete"
+            )
+
+            # locked_swap_directory must reject symlink src too.
+            src_link = Path(tmp) / "src_link"
+            src_link.symlink_to(src_dir)
+            with self.assertRaises(ValueError):
+                pc.locked_swap_directory(src_link, Path(tmp) / "fresh_dst")
+
+            # stage_site_safely and CLI --out must reject symlink output_dir
+            # and symlink content.{zh-cn,en} without touching referent.
+            out_link = Path(tmp) / "out_link"
+            out_link.symlink_to(referent)
+            with self.assertRaises(ValueError):
+                pc.stage_site_safely(root, out_link)
+            self.assertEqual(
+                sentinel.read_text(encoding="utf-8"), "do not delete"
+            )
+            with self.assertRaises(ValueError):
+                pc.main(["--root", str(root), "--out", str(out_link)])
+            self.assertEqual(
+                sentinel.read_text(encoding="utf-8"), "do not delete"
+            )
+
+            real_out = Path(tmp) / "real_out"
+            real_out.mkdir()
+            (real_out / "content.zh-cn").symlink_to(referent)
+            with self.assertRaises(ValueError):
+                pc.stage_site_safely(root, real_out)
+            self.assertEqual(
+                sentinel.read_text(encoding="utf-8"), "do not delete"
+            )
+
+    def test_cli_rejects_check_combined_with_out(self) -> None:
+        with (
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            pc.parse_args(["--check", "--out", "/tmp/unused"])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_frontmatter_enrichment_h4_outline_dedup_and_yaml_quote(
+        self,
+    ) -> None:
+        self.assertEqual(
+            pc.yaml_quote('a\nb\rc\t"d"\\e'),
+            r'"a b c \"d\"\\e"',
+        )
+        weekly_md = (
+            "# 2026 年第 48 周技术阅读汇总\n\n"
+            "## 专题\n\n"
+            "### 生成式人工智能\n\n"
+            "#### 模型架构演进\n\n"
+            "正文一。\n\n"
+            "#### 模型架构演进\n\n"
+            "正文二。\n"
+        )
+        outline = pc.extract_feed_outline(weekly_md)
+        self.assertEqual(
+            outline,
+            [
+                ("模型架构演进", "模型架构演进"),
+                ("模型架构演进", "模型架构演进-1"),
+            ],
+        )
+
+        # Fallback to non-rubric H3 when 0 H4 headings exist.
+        h3_only_md = (
+            "# 周报\n\n"
+            "## 专题\n\n"
+            "### 生成式人工智能\n\n"
+            "### Custom Deep Dive Topic\n\n"
+            "Content.\n"
+        )
+        self.assertEqual(
+            pc.extract_feed_outline(h3_only_md),
+            [("Custom Deep Dive Topic", "custom-deep-dive-topic")],
+        )
+
+        # End-to-end frontmatter fields on weekly and topic notes.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "out"
+            root.mkdir()
+            self._create_mini_repo(root)
+            (
+                root / "weekly" / "2026" / "2026W48" / "README.zh-CN.md"
+            ).write_text(
+                "# 2026 年第 48 周\n\n"
+                "[English](README.md) | 简体中文\n\n"
+                "## 专题\n\n"
+                "### 生成式人工智能\n\n"
+                "#### Alpha Model\n\n"
+                "Summary.\n\n"
+                "#### Beta Runtime\n\n"
+                "Summary.\n",
+                encoding="utf-8",
+            )
+            report = pc.prepare_site(root, out)
+            self.assertEqual(report.errors, [])
+
+            staged_weekly = (
+                out
+                / "content.zh-cn"
+                / "weekly"
+                / "2026"
+                / "2026W48"
+                / "index.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                'sourcePath: "weekly/2026/2026W48/README.zh-CN.md"\n',
+                staged_weekly,
+            )
+            self.assertIn('categoryLabel: "技术阅读汇总"\n', staged_weekly)
+            self.assertIn('year: "2026"\n', staged_weekly)
+            self.assertIn(
+                'description: "Alpha Model、Beta Runtime"\n', staged_weekly
+            )
+            self.assertIn("feedOutline:\n", staged_weekly)
+            self.assertIn('  - text: "Alpha Model"\n', staged_weekly)
+            self.assertIn('    anchor: "alpha-model"\n', staged_weekly)
+
+            staged_topic = (
+                out
+                / "content.en"
+                / "compilers"
+                / "20270105-llvm-notes"
+                / "index.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                'sourcePath: "compilers/20270105-llvm-notes/README.md"\n',
+                staged_topic,
+            )
+            self.assertIn('categoryLabel: "Compilers"\n', staged_topic)
+            self.assertIn('year: "2027"\n', staged_topic)
+            self.assertIn(
+                'description: "Full English content."\n', staged_topic
+            )
+            self.assertNotIn("feedOutline:", staged_topic)
 
 
 if __name__ == "__main__":
