@@ -1,0 +1,4 @@
+[codespell]
+check-filenames = true
+ignore-words = .codespell-ignore
+skip = .git,./.git,*.assets/*,site/.build,./site/.build,site/public,./site/public,site/themes,./site/themes,site/.bin,./site/.bin,.agents,./.agents,.ruff_cache,./.ruff_cache
