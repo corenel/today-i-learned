@@ -1962,6 +1962,97 @@ class TestPrepareSiteEndToEnd(unittest.TestCase):
             )
             self.assertNotIn("feedOutline:", staged_topic)
 
+    def test_uncapped_feed_outline_virtual_topics_and_enriched_weekly_index(
+        self,
+    ) -> None:
+        # Uncapped extract_feed_outline preserves all items beyond 25.
+        many_h4 = "\n".join(
+            f"#### Article {idx}\n\nSummary {idx}.\n" for idx in range(1, 36)
+        )
+        self.assertEqual(len(pc.extract_feed_outline(many_h4)), 35)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "out"
+            week_dir = root / "weekly" / "2026" / "2026W49"
+            week_dir.mkdir(parents=True)
+            (root / "README.zh-CN.md").write_text(
+                "# Today I Learned\n", encoding="utf-8"
+            )
+            (root / "README.md").write_text(
+                "# Today I Learned\n", encoding="utf-8"
+            )
+            (week_dir / "README.zh-CN.md").write_text(
+                (
+                    "# 2026 年第 49 周技术阅读汇总\n\n"
+                    "[English](README.md) | 简体中文\n\n"
+                    "## 学术研究\n\n"
+                    "### 自动驾驶\n\n"
+                    "#### PanDWM：基于 $360^\\circ$ 全景带的驾驶模型\n\n"
+                    "内容一。\n\n"
+                    "#### FLUX.1 Krea [dev]：端侧模型评测\n\n"
+                    "内容二。\n\n"
+                    "## 专题\n\n"
+                    "### Kimi K2\n\n"
+                    "#### Kimi K2 发布解析\n\n"
+                    "内容三。\n"
+                ),
+                encoding="utf-8",
+            )
+            (week_dir / "README.md").write_text(
+                "# 2026W49\n\n> No translation available yet.\n",
+                encoding="utf-8",
+            )
+
+            report = pc.prepare_site(root, out)
+            self.assertEqual(report.errors, [])
+
+            # Virtual /topics/_index.md suppresses RSS/Atom via outputs: ["html"].
+            topics_idx = (out / "content.zh-cn/topics/_index.md").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn('outputs:\n  - "html"\n', topics_idx)
+            self.assertIn("pagefindIgnore: true\n", topics_idx)
+            self.assertIn("isVirtualTopic: true\n", topics_idx)
+            self.assertIn(
+                "- [自动驾驶（2 篇）](autonomous-driving/)", topics_idx
+            )
+            self.assertIn(
+                "- [专题与续闻（1 篇）](special-topics/)", topics_idx
+            )
+
+            # Virtual topic leaf escapes brackets, normalizes inline math, and links anchors.
+            ad_page = (
+                out / "content.zh-cn/topics/autonomous-driving/index.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn("pagefindIgnore: true\n", ad_page)
+            self.assertIn("isVirtualTopic: true\n", ad_page)
+            self.assertIn(r"\(360^\circ\)", ad_page)
+            self.assertIn(r"FLUX.1 Krea \[dev\]：端侧模型评测", ad_page)
+            self.assertIn(
+                "(../../weekly/2026/2026W49/#pandwm基于--全景带的驾驶模型)",
+                ad_page,
+            )
+
+            special_page = (
+                out / "content.zh-cn/topics/special-topics/index.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                "2026W49 · Kimi K2：[Kimi K2 发布解析]", special_page
+            )
+
+            # Enriched weekly/<YYYY>/_index.md emits collapsible details with blank-line separation.
+            yr_idx = (out / "content.zh-cn/weekly/2026/_index.md").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn('<details class="til-week-outline">\n', yr_idx)
+            self.assertIn(
+                "<summary>展开本期目录（3 篇）</summary>\n\n- [", yr_idx
+            )
+            self.assertIn("\n\n</details>", yr_idx)
+            self.assertIn(r"FLUX.1 Krea \[dev\]：端侧模型评测", yr_idx)
+            self.assertIn(r"\(360^\circ\)", yr_idx)
+
 
 if __name__ == "__main__":
     unittest.main()
