@@ -76,6 +76,7 @@
 - [2026 年第 47 周](./weekly/2026/2026W47/README.zh-CN.md): GPT-6.2 Astra & Sol、Gemini 4 Neon、Hy4-Flash、Qwen4-Max、Inkling 2 Mini 等。
 - [2026 年第 48 周](./weekly/2026/2026W48/README.zh-CN.md): GLM-5.4 等。
 - [2026 年第 49 周](./weekly/2026/2026W49/README.zh-CN.md): Qwen4-35B-A3B、MiniMax M4 等。
+- [2026 年第 50 周](./weekly/2026/2026W50/README.zh-CN.md): GPT-6.3 Astra、Nano Banana 3 等。
 
 #### 2025 年
 
