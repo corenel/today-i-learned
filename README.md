@@ -77,6 +77,7 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
 - [2026W48](./weekly/2026/2026W48/README.md): GLM-5.4, and more.
 - [2026W49](./weekly/2026/2026W49/README.md): Qwen4-35B-A3B, MiniMax M4, and more.
 - [2026W50](./weekly/2026/2026W50/README.md): GPT-6.3 Astra, Nano Banana 3, and more.
+- [2026W51](./weekly/2026/2026W51/README.md): DeepSeek V4.1-Flash 1214, Gemini Helium, OpenAI Skydive, and more.
 
 #### 2025
 
