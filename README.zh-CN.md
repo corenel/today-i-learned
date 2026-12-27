@@ -78,6 +78,7 @@
 - [2026 年第 49 周](./weekly/2026/2026W49/README.zh-CN.md): Qwen4-35B-A3B、MiniMax M4 等。
 - [2026 年第 50 周](./weekly/2026/2026W50/README.zh-CN.md): GPT-6.3 Astra、Nano Banana 3 等。
 - [2026 年第 51 周](./weekly/2026/2026W51/README.zh-CN.md): DeepSeek V4.1-Flash 1214、Gemini Helium、OpenAI Skydive 等。
+- [2026 年第 52 周](./weekly/2026/2026W52/README.zh-CN.md): GPT-Ada、Claude Opus 5.6 / Sonnet 5.6、Kimi K3.2 Flash、Hy4.1 flash 等。
 
 #### 2025 年
 
