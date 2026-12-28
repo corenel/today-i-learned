@@ -294,7 +294,8 @@
 
 .book-toc a.til-toc-active {
   color: var(--color-link);
-  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .til-back-to-top {
@@ -390,17 +391,6 @@
 /* CJK readability and wide content overflow protection */
 .book-article {
   line-height: 1.75;
-}
-
-/* Defer layout/paint for offscreen long-digest blocks without disturbing heading geometry */
-.book-article > p,
-.book-article > ul,
-.book-article > ol,
-.book-article > blockquote,
-.book-article > .highlight,
-.book-article > table {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
 }
 
 .til-week-outline {

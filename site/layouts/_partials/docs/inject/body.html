@@ -108,6 +108,14 @@
     if (MODES.indexOf(current) === -1) current = "auto";
     applyTheme(current, false);
 
+    // Start diagrams before window.load so late SVG layout won't shift fragment targets.
+    if (window.mermaid && typeof window.mermaid.run === "function") {
+      window.mermaid.startOnLoad = false;
+      window.mermaid.run().catch(function (err) {
+        console.error("Mermaid rendering failed", err);
+      });
+    }
+
     document.querySelectorAll("[data-til-theme-toggle]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var cur = document.documentElement.dataset.theme || "auto";
@@ -163,41 +171,89 @@
       host.appendChild(btn);
     });
 
-    // Right-rail TOC active-heading scrollspy (stateless rAF-throttled scan).
-    var tocLinks = Array.from(document.querySelectorAll(".book-toc a[href^='#']"));
-    if (tocLinks.length > 0) {
+    // Scrolling updates the current heading. Only fragment jumps move the rail.
+    var rail = document.querySelector(".book-toc-content");
+    var tocLinks = rail && rail.querySelectorAll("a[href^='#']");
+    if (tocLinks && tocLinks.length) {
+      var fragmentTarget = function (hash) {
+        try { return document.getElementById(decodeURIComponent(hash.slice(1))); }
+        catch (e) { return null; }
+      };
       var pairs = [];
       tocLinks.forEach(function (a) {
-        var id = "";
-        try { id = decodeURIComponent(a.getAttribute("href").slice(1)); } catch (e) {}
-        var h = id ? document.getElementById(id) : null;
+        var h = fragmentTarget(a.hash);
         if (h) pairs.push({ h: h, a: a });
       });
+      var viewport = window.visualViewport;
       var activeLink = null;
       var syncToc = function () {
+        var offset = viewport ? viewport.offsetTop : 0;
+        var height = viewport ? viewport.height : window.innerHeight;
+        var pageTop = viewport ? viewport.pageTop : window.scrollY;
+        var atEnd = Math.abs(document.documentElement.scrollHeight - pageTop - height) <= 2;
         var next = null;
         for (var i = 0; i < pairs.length; i++) {
-          if (pairs[i].h.getBoundingClientRect().top <= 120) {
+          var top = pairs[i].h.getBoundingClientRect().top - offset;
+          if (top >= height || (top > 120 && !atEnd)) break;
+          // Near the end of a page the browser may run out of room to align the target.
+          if (top >= -2 && (top <= 2 || atEnd) && pairs[i].h.matches(":target")) {
             next = pairs[i].a;
-          } else {
             break;
           }
+          if (top <= 120) next = pairs[i].a;
         }
         if (next === activeLink) return;
-        if (activeLink) activeLink.classList.remove("til-toc-active");
-        if (next) next.classList.add("til-toc-active");
+        if (activeLink) {
+          activeLink.classList.remove("til-toc-active");
+          activeLink.removeAttribute("aria-current");
+        }
+        if (next) {
+          next.classList.add("til-toc-active");
+          next.setAttribute("aria-current", "location");
+        }
         activeLink = next;
       };
       var tocTicking = false;
-      window.addEventListener("scroll", function () {
+      var scheduleToc = function () {
         if (tocTicking) return;
         tocTicking = true;
         window.requestAnimationFrame(function () {
           tocTicking = false;
           syncToc();
         });
-      }, { passive: true });
+      };
+      window.addEventListener("scroll", scheduleToc, { passive: true });
+      window.addEventListener("resize", scheduleToc);
+      if (viewport) {
+        viewport.addEventListener("scroll", scheduleToc, { passive: true });
+        viewport.addEventListener("resize", scheduleToc);
+      }
+
+      var revealTarget = function () {
+        var target = fragmentTarget(location.hash);
+        var pair = pairs.find(function (item) { return item.h === target; });
+        if (!pair) return;
+        window.requestAnimationFrame(function () {
+          syncToc();
+          // On mobile the TOC is hidden or part of the document flow.
+          if (rail.scrollHeight <= rail.clientHeight) return;
+          var bounds = rail.getBoundingClientRect();
+          var link = pair.a.getBoundingClientRect();
+          if (link.top < bounds.top) rail.scrollTop += link.top - bounds.top - 4;
+          else if (link.bottom > bounds.bottom) rail.scrollTop += link.bottom - bounds.bottom + 4;
+        });
+      };
+      window.addEventListener("hashchange", revealTarget);
+      // Repeating the same fragment does not fire hashchange.
+      document.addEventListener("click", function (event) {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+            event.ctrlKey || event.altKey || event.shiftKey) return;
+        var a = event.target.closest("a[href]");
+        if (a && a.href === location.href && a.hash && !a.hasAttribute("download") &&
+            (!a.target || a.target === "_self")) revealTarget();
+      });
       syncToc();
+      if (location.hash) revealTarget();
     }
 
     // Floating Back-to-Top button.
