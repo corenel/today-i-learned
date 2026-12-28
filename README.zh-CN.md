@@ -2,13 +2,11 @@
 
 [English](README.md) | 简体中文
 
-欢迎来到我的 "今日所学" (TIL) 仓库！这是一个记录和分享我每天遇到并学习的各种主题的简洁笔记的个人空间。本仓库的目标是创建易于理解和快速回顾的信息片段。可以将其视为跟踪我在业余时间学习旅程的公共学习日志。
+我把每周读过的论文、文章和开源项目整理成周报，也写人工智能、机器人和计算机系统方面的技术笔记。
+
+在[网站首页](https://www.yuthon.com/today-i-learned/)阅读最新一期，或[按年份](https://www.yuthon.com/today-i-learned/weekly/)、[按主题](https://www.yuthon.com/today-i-learned/topics/)查找往期内容。搜索只覆盖当前语言的笔记，部分文章另有[英文译本](https://www.yuthon.com/today-i-learned/en/)。
 
 ## 目录结构
-
-> 本目录结构将随着我添加更多 TIL 条目而动态更新。
-
-本仓库按主题类别组织。每个 "TIL" 条目都应该是我学到的单个概念、事实或技能的简短、集中的解释。我的目标是清晰简洁，使每个条目都成为快速且有价值的阅读材料。
 
 - [Today I Learned](#today-i-learned)
   - [目录结构](#目录结构)
@@ -155,21 +153,13 @@
 
 ## 静态网站与本地预览
 
-本仓库同步发布在 [https://www.yuthon.com/today-i-learned/](https://www.yuthon.com/today-i-learned/)，支持中英文全文搜索、跨周主题索引（`/topics/`）、RSS/Atom 订阅，以及面向 LLM 与 NotebookLM 的纯 Markdown 导出（`/llms.txt`、`/llms-index.md` 与 `/exports/til-notebooklm-zh.zip`）。
-
-本地预览与构建依赖 Python 3 和 [Hugo Extended](https://gohugo.io/installation/)，macOS 下可执行 `brew install hugo` 安装。网站架构、导出说明、目录约定与扩展方法见 [site/README.md](./site/README.md)。
-
-```bash
-make help    # 查看可用命令
-make serve   # 启动本地预览服务（不含全文搜索）
-make build   # 构建静态网站、LLM 导出与搜索索引
-make export  # 在本地 exports/ 目录生成 NotebookLM Markdown 分片包
-make build BASE_URL=http://127.0.0.1:8080/ && python3 -m http.server -d site/public 8080  # 本地预览完整构建产物与搜索
-```
+- 通过 [RSS](https://www.yuthon.com/today-i-learned/index.xml) 或 [Atom](https://www.yuthon.com/today-i-learned/atom.xml) 订阅更新。
+- 查看 [Markdown 索引](https://www.yuthon.com/today-i-learned/llms-index.md)，或下载 [NotebookLM 中文分片包](https://www.yuthon.com/today-i-learned/exports/til-notebooklm-zh.zip)。
+- 参阅[网站指南](./site/README.md)，了解如何在本地预览网站、添加笔记和自定义导出。
 
 ## 贡献
 
-虽然这主要是一个个人学习日志，但欢迎建设性的反馈和建议！如果您发现任何错误或有改进的想法，请随时提出 issue。
+如发现错误或有改进建议，欢迎[提交反馈](https://github.com/corenel/today-i-learned/issues)。
 
 ## 许可证
 

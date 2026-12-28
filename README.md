@@ -2,13 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Welcome to my "Today I Learned" (TIL) repository! This is a personal space to document and share concise notes on various topics I encounter and learn daily. The goal is to create easily digestible snippets of information that can be quickly reviewed and understood. Think of it as a public learning journal to track my learning journey in my free time.
+I collect papers, articles and open-source projects in weekly reading lists and write technical notes on AI, robotics and computer systems.
+
+Read and search the [English translations](https://www.yuthon.com/today-i-learned/en/) or browse the complete Chinese collection [by week](https://www.yuthon.com/today-i-learned/weekly/) or [by topic](https://www.yuthon.com/today-i-learned/topics/). Search covers the current language.
 
 ## Table of Contents
-
-> This will be dynamically updated as I add more TILs.
-
-This repository is structured by topic categories. Each "TIL" entry should be a short, focused explanation of a single concept, fact, or skill I've learned. I aim for clarity and conciseness, making each entry a quick and valuable read.
 
 - [Today I Learned](#today-i-learned)
   - [Table of Contents](#table-of-contents)
@@ -24,6 +22,8 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
   - [License](#license)
 
 ### Technical Reading Summary
+
+Most issues are in Chinese. If a translation is missing, follow the 简体中文 link in the issue.
 
 #### 2026
 
@@ -155,21 +155,13 @@ This repository is structured by topic categories. Each "TIL" entry should be a 
 
 ## Website & Local Preview
 
-Browse and search these notes online at [https://www.yuthon.com/today-i-learned/](https://www.yuthon.com/today-i-learned/), with cross-week topic archives (`/topics/`), RSS/Atom feeds, and machine-readable Markdown/NotebookLM exports (`/llms.txt`, `/llms-index.md`, and `/exports/til-notebooklm-zh.zip`).
-
-Local builds require Python 3 and [Hugo Extended](https://gohugo.io/installation/) (`brew install hugo` on macOS). See [site/README.md](./site/README.md) for site architecture, LLM export formats, and authoring conventions.
-
-```bash
-make help    # List available commands
-make serve   # Start local Hugo dev server (without Pagefind search)
-make build   # Build static site, LLM exports, and search index
-make export  # Generate local NotebookLM Markdown shards under exports/
-make build BASE_URL=http://127.0.0.1:8080/ && python3 -m http.server -d site/public 8080  # Preview built site and search locally
-```
+- Subscribe to English updates via [RSS](https://www.yuthon.com/today-i-learned/en/index.xml) or [Atom](https://www.yuthon.com/today-i-learned/en/atom.xml).
+- Browse the [Markdown index](https://www.yuthon.com/today-i-learned/llms-index.md) or download the [Chinese NotebookLM archive](https://www.yuthon.com/today-i-learned/exports/til-notebooklm-zh.zip).
+- See the [site guide in Chinese](./site/README.md) to preview the site locally, add a note or build a custom export.
 
 ## Contribution
 
-While this is primarily a personal learning log, constructive feedback and suggestions are welcome! If you spot any errors or have ideas for improvement, feel free to open an issue.
+Please [open an issue](https://github.com/corenel/today-i-learned/issues) to suggest a correction or improvement.
 
 ## License
 
