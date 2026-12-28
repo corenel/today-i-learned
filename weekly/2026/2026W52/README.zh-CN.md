@@ -138,7 +138,6 @@ by @corenel (Yusu Pan) and LLMs (GPT-6.3 Astra Pro, Gemini 4 Neon & Carbon)
 - [[#从 CLI 回到 MCP：为 Agent 重建应用层，按动作、底账与事件设计工具]]
 - [[#让 Agent 给你写一封年终信]]
 - [[#Qwen-Audio-Jev：免自回归生成，直接输出概率与评分的统一音频决策接口]]
-- [[#]]
 
 ## 导读
 
