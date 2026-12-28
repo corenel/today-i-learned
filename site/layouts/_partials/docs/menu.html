@@ -1,0 +1,21 @@
+<nav id="til-archive" popover aria-label="{{ i18n "Archive" }}" data-pagefind-ignore="all">
+  <div class="til-drawer-heading">
+    <strong>{{ i18n "Archive" }}</strong>
+    <button type="button" class="til-drawer-close" popovertarget="til-archive" popovertargetaction="hide" autofocus aria-label="{{ i18n "Close" }}">&times;</button>
+  </div>
+  <ul>
+    {{- range .Site.Home.Sections }}
+      <li>
+        <a href="{{ .RelPermalink }}"{{ if eq . $ }} aria-current="page"{{ else if .IsAncestor $ }} aria-current="true"{{ end }}>{{ .LinkTitle }}</a>
+        {{- with .Sections }}
+          <ul>
+            {{- range . }}
+              <li><a href="{{ .RelPermalink }}"{{ if eq . $ }} aria-current="page"{{ else if .IsAncestor $ }} aria-current="true"{{ end }}>{{ .LinkTitle }}</a></li>
+            {{- end }}
+          </ul>
+        {{- end }}
+      </li>
+    {{- end }}
+  </ul>
+  {{ partial "docs/inject/menu-after" . }}
+</nav>

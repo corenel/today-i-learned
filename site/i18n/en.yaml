@@ -26,7 +26,85 @@
   translation: Feeds
 
 - id: Search dev hint
-  translation: Search index is skipped during dev server; run make build to preview search.
+  translation: Search is unavailable. Browse the archive or try again later.
 
 - id: Markdown
   translation: Markdown
+
+- id: Archive
+  translation: Archive
+
+- id: Close
+  translation: Close
+
+- id: Image preview
+  translation: Image preview
+
+- id: Theme auto
+  translation: Auto
+
+- id: Theme light
+  translation: Light
+
+- id: Theme dark
+  translation: Dark
+
+- id: Search scope
+  translation: Search English notes.
+
+- id: Search Chinese
+  translation: Search the larger Chinese collection
+
+- id: Journal title
+  translation: Reading journal
+
+- id: Journal intro
+  translation: Weekly reading and technical notes in English.
+
+- id: Browse topics
+  translation: Topics in Chinese
+
+- id: Frequent topics
+  translation: Frequent topics in Chinese
+
+- id: Latest issue
+  translation: Latest issue in English
+
+- id: Earlier issues
+  translation: Earlier issues
+
+- id: All issues
+  translation: Archive in Chinese
+
+- id: Issues by year
+  translation: Chinese issues by year
+
+- id: Recent notes
+  translation: Recent technical notes
+
+- id: Site guide
+  translation: Site guide in Chinese
+
+- id: Feedback
+  translation: Send feedback
+
+- id: License
+  translation: License
+
+- id: Contents anchor
+  translation: table-of-contents
+
+- id: Preview anchor
+  translation: website--local-preview
+
+- id: Contribution anchor
+  translation: contribution
+
+- id: License anchor
+  translation: license
+
+- id: On this page
+  translation: On this page
+
+- id: Browse issues
+  translation: Browse issues

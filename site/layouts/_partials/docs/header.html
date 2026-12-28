@@ -1,0 +1,29 @@
+<div class="til-masthead" data-pagefind-ignore="all">
+  <button id="menu-control" type="button" popovertarget="til-archive" aria-label="{{ i18n "Archive" }}" title="{{ i18n "Archive" }}">
+    <svg class="book-icon" aria-hidden="true">{{ partial "docs/icon" "menu" }}</svg>
+    <span>{{ i18n "Archive" }}</span>
+  </button>
+  <a class="til-brand" href="{{ .Site.Home.RelPermalink }}" aria-label="{{ .Site.Title }}">
+    <span>{{ .Site.Title }}</span><abbr aria-hidden="true">TIL</abbr>
+  </a>
+  <button type="button" class="til-search"{{ if .IsHome }} id="search"{{ end }} data-til-search-open aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" aria-label="{{ i18n "Search" }}">
+    {{ partial "til/search-icon" . }}
+    <span>{{ i18n "Search" }}</span>
+    <kbd aria-hidden="true">Ctrl K</kbd>
+  </button>
+  {{- $translations := .Translations -}}
+  {{- range .Site.Home.Translations -}}
+    {{- $target := or (index (where $translations "Language.Name" .Language.Name) 0) . -}}
+    <a class="til-language" href="{{ $target.RelPermalink }}" lang="{{ .Language.Locale }}" hreflang="{{ .Language.Locale }}" aria-label="{{ .Language.Label }}" title="{{ .Language.Label }}">{{ if eq .Language.Name "en" }}EN{{ else }}中文{{ end }}</a>
+  {{- end }}
+  <button type="button" data-til-theme-toggle aria-label="{{ i18n "Toggle theme" }}" title="{{ i18n "Toggle theme" }}">
+    <span class="til-theme-icon" aria-hidden="true">◐</span>
+    <span class="til-theme-label">{{ i18n "Theme auto" }}</span>
+  </button>
+  {{- if and (not .IsHome) (.Param "BookToC") .Fragments.Identifiers }}
+    <input type="checkbox" class="toggle" id="toc-control" aria-label="{{ i18n "Table of Contents" }}" aria-controls="TableOfContents">
+    <label for="toc-control" title="{{ i18n "Table of Contents" }}">
+      <svg class="book-icon" aria-hidden="true">{{ partial "docs/icon" "toc" }}</svg>
+    </label>
+  {{- end }}
+</div>

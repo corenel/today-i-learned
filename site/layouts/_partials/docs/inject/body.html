@@ -3,11 +3,20 @@
 {{- $searchLabel := partial "docs/text/i18n" "Search" -}}
 {{- $searchDevHint := partial "docs/text/i18n" "Search dev hint" -}}
 <pagefind-config bundle-path="{{ "pagefind/" | relURL }}" highlight-param="highlight"></pagefind-config>
-<pagefind-modal id="til-search-modal">
+<pagefind-modal>
   <pagefind-modal-header>
     <pagefind-input placeholder="{{ $searchLabel }}"></pagefind-input>
   </pagefind-modal-header>
   <pagefind-modal-body>
+    <p class="til-search-scope">
+      {{ i18n "Search scope" }}
+      {{ with .Site.GetPage "/weekly" }}
+        <a href="{{ .RelPermalink }}">{{ i18n "Browse issues" }}</a>
+      {{ end }}
+      {{ if ne .Site.Language.Name hugo.Sites.Default.Language.Name }}
+        <a href="{{ hugo.Sites.Default.Home.RelPermalink }}#search">{{ i18n "Search Chinese" }}</a>
+      {{ end }}
+    </p>
     <div class="til-modal-filters">
       <pagefind-filter-dropdown filter="category" label="{{ partial "docs/text/i18n" "Category" }}"></pagefind-filter-dropdown>
       <pagefind-filter-dropdown filter="year" label="{{ partial "docs/text/i18n" "Year" }}"></pagefind-filter-dropdown>
@@ -19,11 +28,20 @@
     <pagefind-keyboard-hints></pagefind-keyboard-hints>
   </pagefind-modal-footer>
 </pagefind-modal>
-<dialog id="til-lightbox" class="til-lightbox" data-pagefind-ignore="all" aria-label="Image preview">
-  <button type="button" class="til-lightbox-close" aria-label="Close">&times;</button>
+<dialog id="til-lightbox" class="til-lightbox" data-pagefind-ignore="all" aria-label="{{ i18n "Image preview" }}">
+  <button type="button" class="til-lightbox-close" aria-label="{{ i18n "Close" }}">&times;</button>
   <img alt="" />
 </dialog>
-<button type="button" id="til-back-to-top" class="til-back-to-top" data-pagefind-ignore="all" hidden aria-label="{{ partial "docs/text/i18n" "Back to top" }}" title="{{ partial "docs/text/i18n" "Back to top" }}">&uarr;</button>
+<div class="til-reading-tools" data-pagefind-ignore="all" hidden>
+  <button type="button" data-til-search-open aria-haspopup="dialog" aria-label="{{ $searchLabel }}" title="{{ $searchLabel }}">
+    {{ partial "til/search-icon" . }} <span>{{ $searchLabel }}</span>
+  </button>
+  <button type="button" id="til-chapters" aria-controls="TableOfContents" aria-expanded="false" aria-label="{{ i18n "Table of Contents" }}">
+    <svg class="book-icon" aria-hidden="true">{{ partial "docs/icon" "toc" }}</svg>
+    <span>{{ i18n "Table of Contents" }}</span>
+  </button>
+  <button type="button" id="til-back-to-top" aria-label="{{ partial "docs/text/i18n" "Back to top" }}" title="{{ partial "docs/text/i18n" "Back to top" }}"><b aria-hidden="true">&uarr;</b> <span>{{ i18n "Back to top" }}</span></button>
+</div>
 <div id="til-search-notice" class="til-search-notice" data-pagefind-ignore="all" role="status" aria-live="polite" hidden></div>
 <script src="{{ "pagefind/pagefind-component-ui.js" | relURL }}" defer></script>
 <script type="module">
@@ -55,11 +73,11 @@
 (function () {
   var COPY_LABEL = {{ $copyLabel | jsonify | safeJS }};
   var COPIED_LABEL = {{ $copiedLabel | jsonify | safeJS }};
-  var SEARCH_LABEL = {{ $searchLabel | jsonify | safeJS }};
   var SEARCH_DEV_HINT = {{ $searchDevHint | jsonify | safeJS }};
   var MODES = ["auto", "light", "dark"];
   var ICONS = { auto: "◐", light: "☀", dark: "☾" };
-  var LABELS = { auto: "Auto", light: "Light", dark: "Dark" };
+  var LABELS = {{ dict "auto" (i18n "Theme auto") "light" (i18n "Theme light") "dark" (i18n "Theme dark") | jsonify | safeJS }};
+  var THEME_LABEL = {{ i18n "Toggle theme" | jsonify | safeJS }};
   var mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
   function applyTheme(mode, persist) {
@@ -80,6 +98,8 @@
       if (ic) ic.textContent = ICONS[mode] || ICONS.auto;
       if (lb) lb.textContent = LABELS[mode] || LABELS.auto;
       btn.setAttribute("data-theme-mode", mode);
+      btn.title = THEME_LABEL + " · " + LABELS[mode];
+      btn.setAttribute("aria-label", btn.title);
     });
   }
 
@@ -94,7 +114,7 @@
   }
 
   function openSearchModal() {
-    var modal = document.getElementById("til-search-modal");
+    var modal = document.querySelector("pagefind-modal");
     if (modal && typeof modal.open === "function") {
       modal.open();
       return true;
@@ -135,6 +155,36 @@
     document.querySelectorAll("[data-til-search-open]").forEach(function (btn) {
       btn.addEventListener("click", openSearchModal);
     });
+
+    var shortcut = document.querySelector(".til-search kbd");
+    if (shortcut && /Mac/i.test(navigator.platform)) shortcut.textContent = "⌘ K";
+    document.addEventListener("keydown", function (event) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey ||
+          event.key.toLowerCase() !== "k" || event.defaultPrevented ||
+          event.target.matches("input, textarea, select") || event.target.isContentEditable ||
+          document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      // Restore the visible opener before the dialog remembers its focus return.
+      if (tocControl && tocControl.checked) toggleOutline(null, true);
+      if (archive && archive.matches(":popover-open")) archive.hidePopover();
+      openSearchModal();
+    });
+    {{ if .IsHome }}
+    if (location.hash === "#search") openSearchModal();
+    {{ end }}
+
+    // Native popovers are nonmodal. Dismiss before focus moves behind the drawer.
+    var archive = document.getElementById("til-archive");
+    if (archive) {
+      archive.addEventListener("focusout", function (event) {
+        if (event.relatedTarget && !archive.contains(event.relatedTarget)) archive.hidePopover();
+      });
+      archive.addEventListener("toggle", function (event) {
+        if (event.newState === "closed" && document.activeElement === document.body) {
+          document.getElementById("menu-control").focus({ preventScroll: true });
+        }
+      });
+    }
 
     // Mount Copy buttons outside <pre> so theme clipboard.js never includes button text.
     document.querySelectorAll(".book-article pre").forEach(function (pre) {
@@ -186,6 +236,61 @@
       });
       var viewport = window.visualViewport;
       var activeLink = null;
+      // Both narrow-screen controls use the theme's one outline.
+      var tocControl = document.getElementById("toc-control");
+      if (tocControl) {
+        var chapters = document.getElementById("til-chapters");
+        var opener;
+        var toggleOutline = function (source, restoreFocus) {
+          tocControl.checked = !!source;
+          chapters.setAttribute("aria-expanded", String(!!source));
+          if (source) {
+            opener = source;
+            var link = activeLink || tocLinks[0];
+            link.focus({ preventScroll: true });
+            rail.scrollTop += link.getBoundingClientRect().top - rail.querySelector(".til-toc-title").getBoundingClientRect().bottom - 4;
+          } else if (restoreFocus && opener) {
+            opener.focus({ preventScroll: true });
+          }
+        };
+        tocControl.addEventListener("change", function () {
+          toggleOutline(tocControl.checked && tocControl);
+        });
+        chapters.addEventListener("click", function () { toggleOutline(chapters); });
+        rail.parentElement.addEventListener("click", function (event) {
+          if (!tocControl.checked) return;
+          var link = event.target.closest("a[href]");
+          if (event.target === rail.parentElement || event.target.closest(".til-toc-close")) {
+            toggleOutline(null, true);
+          }
+          var heading = link && fragmentTarget(link.hash);
+          if (heading) {
+            toggleOutline(null);
+            heading.tabIndex = -1;
+            heading.focus({ preventScroll: true });
+          }
+        });
+        document.addEventListener("keydown", function (event) {
+          if (!tocControl.checked) return;
+          // The next DOM sibling can be a full issue away from the reader.
+          var leaving = event.key === "Tab" && (event.shiftKey
+            ? event.target.matches(".til-toc-close")
+            : event.target === tocLinks[tocLinks.length - 1]);
+          if (event.key === "Escape" || leaving) {
+            event.preventDefault();
+            toggleOutline(null, true);
+          }
+        });
+        rail.addEventListener("focusout", function (event) {
+          if (tocControl.checked && event.relatedTarget && !rail.contains(event.relatedTarget)) {
+            toggleOutline(null);
+          }
+        });
+        window.matchMedia("(max-width: 56rem)").addEventListener("change", function () {
+          toggleOutline(null);
+        });
+      }
+
       var syncToc = function () {
         var offset = viewport ? viewport.offsetTop : 0;
         var height = viewport ? viewport.height : window.innerHeight;
@@ -235,7 +340,6 @@
         if (!pair) return;
         window.requestAnimationFrame(function () {
           syncToc();
-          // On mobile the TOC is hidden or part of the document flow.
           if (rail.scrollHeight <= rail.clientHeight) return;
           var bounds = rail.getBoundingClientRect();
           var link = pair.a.getBoundingClientRect();
@@ -256,14 +360,13 @@
       if (location.hash) revealTarget();
     }
 
-    // Floating Back-to-Top button.
-    var topBtn = document.getElementById("til-back-to-top");
-    if (topBtn) {
-      var syncTopBtn = function () { topBtn.hidden = window.scrollY < 400; };
+    var tools = document.querySelector(".til-reading-tools");
+    if (tools) {
+      var syncTopBtn = function () { tools.hidden = window.scrollY < 160; };
       syncTopBtn();
       window.addEventListener("scroll", syncTopBtn, { passive: true });
-      topBtn.addEventListener("click", function () {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+      document.getElementById("til-back-to-top").addEventListener("click", function () {
+        window.scrollTo({ top: 0 });
       });
     }
 
@@ -285,32 +388,6 @@
         if (e.target === lightbox) lightbox.close();
       });
     }
-  });
-
-  // Graceful fallback trigger when Pagefind assets are absent (e.g. `make serve`).
-  window.addEventListener("load", function () {
-    if (window.customElements && window.customElements.get("pagefind-modal-trigger")) {
-      return;
-    }
-    document.querySelectorAll("pagefind-modal-trigger").forEach(function (el) {
-      if (el.children.length > 0) return;
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "til-trigger-fallback";
-      btn.textContent = SEARCH_LABEL;
-      btn.addEventListener("click", showSearchNotice);
-      el.appendChild(btn);
-    });
-    document.addEventListener("keydown", function (e) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        var t = document.activeElement;
-        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
-          return;
-        }
-        e.preventDefault();
-        openSearchModal();
-      }
-    });
   });
 })();
 </script>

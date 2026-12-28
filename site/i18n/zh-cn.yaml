@@ -59,7 +59,82 @@
   translation: 订阅源
 
 - id: Search dev hint
-  translation: 本地开发预览未构建搜索索引，请运行 make build 查看搜索。
+  translation: 暂时无法搜索，请浏览归档或稍后重试。
 
 - id: Markdown
   translation: Markdown 源码
+
+- id: Archive
+  translation: 归档
+
+- id: Close
+  translation: 关闭
+
+- id: Image preview
+  translation: 图片预览
+
+- id: Theme auto
+  translation: 自动
+
+- id: Theme light
+  translation: 浅色
+
+- id: Theme dark
+  translation: 深色
+
+- id: Search scope
+  translation: 搜索中文周报和专题笔记。
+
+- id: Journal title
+  translation: 每周阅读与技术笔记
+
+- id: Journal intro
+  translation: 分享每周读过的论文、文章和开源项目。
+
+- id: Browse topics
+  translation: 全部主题
+
+- id: Frequent topics
+  translation: 常见主题
+
+- id: Latest issue
+  translation: 最新一期
+
+- id: Earlier issues
+  translation: 往期周报
+
+- id: All issues
+  translation: 周报归档
+
+- id: Issues by year
+  translation: 按年份查看
+
+- id: Recent notes
+  translation: 近期技术笔记
+
+- id: Site guide
+  translation: 网站指南
+
+- id: Feedback
+  translation: 反馈与建议
+
+- id: License
+  translation: 许可证
+
+- id: Contents anchor
+  translation: 目录结构
+
+- id: Preview anchor
+  translation: 静态网站与本地预览
+
+- id: Contribution anchor
+  translation: 贡献
+
+- id: License anchor
+  translation: 许可证
+
+- id: On this page
+  translation: 本页目录
+
+- id: Browse issues
+  translation: 浏览周报

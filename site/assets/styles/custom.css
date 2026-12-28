@@ -1,25 +1,40 @@
 /* Custom styles for Today I Learned (loaded after hugo-book theme CSS). */
 
-/* ==========================================================================
-   1. High-specificity Pagefind Component UI & Chroma token variables
-   (Specificity 0,2,0 beats later-loaded pagefind-component-ui.css :root / [data-pf-theme].)
-   ========================================================================== */
+/* Hugo Book sets the active color-scheme, including the system preference. */
+:root[data-theme] {
+  --body-min-width: 0;
+  --layout-max-width: 68rem;
+  --toc-width: 18rem;
+  --til-serif: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  /* The theme passes these values directly into Mermaid's hex color parser. */
+  --body-background: #fdfcf8;
+  --body-font-color: #242d2c;
+  --color-link: #08665e;
+  --color-visited-link: #6b4f77;
+  --gray-100: #f2f2ec;
+  --gray-200: #d9ded7;
+  --gray-500: #55635f;
 
-:root[data-theme="light"],
-:root[data-theme="auto"] {
   --pf-text: var(--body-font-color);
-  --pf-text-secondary: #57606a;
-  --pf-text-muted: #6e7781;
+  --pf-text-secondary: var(--gray-500);
+  --pf-text-muted: var(--gray-500);
   --pf-background: var(--body-background);
-  --pf-border: var(--gray-200);
+  --pf-border: light-dark(#7e8882, #758790);
   --pf-border-focus: var(--color-link);
   --pf-hover: var(--gray-100);
   --pf-mark: var(--color-link);
   --pf-outline-focus: var(--color-link);
   --pf-font: inherit;
-  --pf-border-radius: 0.35rem;
+  --pf-summary-font-size: 0.875rem;
+  --pf-input-height: 2.75rem;
+  --pf-result-title-font-size: 1rem;
+  --pf-result-excerpt-font-size: 0.875rem;
+  --pf-border-radius: 0.45rem;
   --pf-modal-max-width: 44rem;
+}
 
+:root[data-theme="light"],
+:root[data-theme="auto"] {
   /* Chroma light syntax palette (GitHub Light inspired) */
   --chroma-fg: #1f2328;
   --chroma-hl: #e6ebf1;
@@ -40,21 +55,15 @@
   --chroma-ins-bg: #dafbe1;
 }
 
-:root[data-pf-theme="dark"] {
-  --pf-text: var(--body-font-color);
-  --pf-text-secondary: #b8c2d1;
-  --pf-text-muted: #9aa5b6;
-  --pf-background: var(--body-background);
-  --pf-border: var(--gray-200);
-  --pf-border-focus: var(--color-link);
-  --pf-hover: var(--gray-100);
-  --pf-mark: var(--color-link);
-  --pf-outline-focus: var(--color-link);
-  --pf-icon-search: url("data:image/svg+xml,%3Csvg width='18' height='18' viewBox='0 0 18 18' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12.7549 11.255H11.9649L11.6849 10.985C12.6649 9.845 13.2549 8.365 13.2549 6.755C13.2549 3.165 10.3449 0.255005 6.75488 0.255005C3.16488 0.255005 0.254883 3.165 0.254883 6.755C0.254883 10.345 3.16488 13.255 6.75488 13.255C8.36488 13.255 9.84488 12.665 10.9849 11.685L11.2549 11.965V12.755L16.2549 17.745L17.7449 16.255L12.7549 11.255ZM6.75488 11.255C4.26488 11.255 2.25488 9.245 2.25488 6.755C2.25488 4.26501 4.26488 2.255 6.75488 2.255C9.24488 2.255 11.2549 4.26501 11.2549 6.755C11.2549 9.245 9.24488 11.255 6.75488 11.255Z' fill='%23eceff4'/%3E%3C/svg%3E");
-  --pf-icon-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23eceff4' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-
 :root[data-theme="dark"] {
+  --body-background: #191f24;
+  --body-font-color: #dee5e5;
+  --color-link: #81d6c2;
+  --color-visited-link: #cbaad9;
+  --gray-100: #242e35;
+  --gray-200: #3d4a52;
+  --gray-500: #aab8bf;
+
   /* Chroma dark syntax palette (Nord aligned with hugo-book dark) */
   --chroma-fg: #eceff4;
   --chroma-hl: #434c5e;
@@ -77,6 +86,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] {
+    --body-background: #191f24;
+    --body-font-color: #dee5e5;
+    --color-link: #81d6c2;
+    --color-visited-link: #cbaad9;
+    --gray-100: #242e35;
+    --gray-200: #3d4a52;
+    --gray-500: #aab8bf;
+
     --chroma-fg: #eceff4;
     --chroma-hl: #434c5e;
     --chroma-ln: #8b95a7;
@@ -97,55 +114,406 @@
   }
 }
 
-/* ==========================================================================
-   2. Sidebar search trigger, theme toggle, mobile toolbar, modal filters & feeds
-   ========================================================================== */
+/* Long weekly issues can span more than half a million pixels. */
+html {
+  scroll-behavior: auto;
+}
 
-.til-sidebar-tools {
+/* Global navigation stays out of the reading column. */
+.book-menu,
+.book-menu .book-menu-content {
+  display: contents;
+  visibility: visible;
+}
+
+.book-header {
+  display: block;
+  padding: 0 1rem;
+}
+
+.til-masthead,
+.til-drawer-heading {
   display: flex;
-  flex-direction: column;
   gap: 0.5rem;
-  margin: 0.5rem 0 1rem;
+  align-items: center;
+  min-height: 4.75rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--gray-200);
 }
 
-.til-sidebar-tools pagefind-modal-trigger {
-  width: 100%;
-  min-height: 2.25rem;
-}
-
-.til-sidebar-tools .pf-trigger-btn,
-.til-trigger-fallback {
-  width: 100%;
-  min-height: 2.25rem;
-  justify-content: space-between;
-}
-
-.til-trigger-fallback,
-.til-theme-toggle,
-.til-mobile-search-btn {
+.til-masthead > :is(button, label, a),
+.til-drawer-close,
+.til-toc-close,
+.til-reading-tools button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid var(--gray-200);
-  border-radius: 0.35rem;
-  background-color: var(--gray-100);
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  gap: 0.5rem;
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
   color: var(--body-font-color);
   font: inherit;
-  font-size: 0.85rem;
-  line-height: 1.4;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
-.til-trigger-fallback:hover,
-.til-theme-toggle:hover,
-.til-mobile-search-btn:hover {
+.til-masthead .book-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.til-masthead > a {
+  flex: none;
+}
+
+.til-masthead > .til-brand {
+  margin-inline-end: auto;
+  font: bold 1.5rem/1.2 var(--til-serif);
+  letter-spacing: -0.035em;
+}
+
+.til-brand abbr,
+.til-masthead :is(#toc-control, label[for=toc-control]) {
+  display: none;
+}
+
+.til-masthead > .til-search {
+  width: min(30%, 17rem);
+  justify-content: flex-start;
+  background: var(--gray-100);
+  border: 1px solid var(--pf-border);
+}
+
+.til-search kbd {
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+  color: var(--gray-500);
+}
+
+.book-container :focus-visible,
+#toc-control:focus-visible + label {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+.til-theme-icon {
+  font-size: 1.25rem;
+}
+
+.til-masthead > :is(button, label, a):hover,
+.til-masthead input:checked + label,
+.til-reading-tools button:hover,
+.til-drawer-close:hover {
+  color: var(--color-link);
+  background: var(--gray-100);
   border-color: var(--color-link);
 }
 
-.til-theme-toggle {
-  justify-content: flex-start;
+#til-archive {
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(21rem, 90vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 1.5rem 1rem;
+  border: 0;
+  font-size: 1rem;
+  color: var(--body-font-color);
+  background: var(--body-background);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* A native popover otherwise lets backdrop clicks activate links under it. */
+html:has(#til-archive:popover-open) {
+  overflow: hidden;
+}
+
+body:has(#til-archive:popover-open) {
+  pointer-events: none;
+}
+
+#til-archive:popover-open {
+  pointer-events: auto;
+}
+
+#til-archive::backdrop {
+  background: rgb(12 22 25 / 32%);
+}
+
+.til-drawer-heading {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  font-size: 1.25rem;
+}
+
+.til-toc-close {
+  display: none;
+}
+
+.til-drawer-close,
+.til-toc-close {
+  font-size: 1.5rem;
+}
+
+#til-archive ul a {
+  min-height: 2.75rem;
+}
+
+#til-archive a[aria-current] {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.book-container nav a[href]:hover {
+  opacity: 1;
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.book-toc {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.book-toc .book-toc-content {
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  max-height: 100dvh;
+  padding: 2rem 1rem;
+  overscroll-behavior: contain;
+}
+
+.til-toc-title {
+  margin-bottom: 1rem;
+  font-weight: 600;
+  color: var(--gray-500);
+  letter-spacing: 0.04em;
+}
+
+.book-toc nav {
+  border-inline-start: 1px solid var(--gray-200);
+}
+
+.book-toc nav ul ul {
+  padding-inline-start: 0.75rem;
+}
+
+.book-toc nav a {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  color: var(--gray-500);
+  border-inline-start: 2px solid transparent;
+}
+
+.book-toc nav > ul > li > a {
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--body-font-color);
+}
+
+.book-toc nav > ul > li > ul > li > a {
+  font-weight: 550;
+  color: var(--body-font-color);
+}
+
+.book-toc nav a.til-toc-active[aria-current] {
+  color: var(--color-link);
+  border-color: currentColor;
+  background: var(--gray-100);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.book-container .book-toc:not(:has(nav a)) {
+  display: none;
+}
+
+@media screen and (width > 56rem) {
+  .book-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--toc-width);
+    padding: 0;
+    gap: 0;
+  }
+
+  .book-container:not(:has(.book-toc nav a)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .book-header {
+    grid-column: 1 / -1;
+  }
+
+  .book-page {
+    margin: 0 auto;
+    width: 100%;
+    padding-block: 2rem;
+  }
+}
+
+@media screen and (max-width: 56rem) {
+  body:has(.book-toc nav a) .til-reading-tools #til-chapters,
+  .book-container:has(.book-toc nav a) .til-masthead :is(#toc-control, label[for=toc-control]) {
+    display: inline-flex;
+  }
+
+  .book-toc .book-toc-content {
+    position: static;
+    max-height: 60dvh;
+    overflow: auto;
+    padding: 1rem;
+    border-bottom: 1px solid var(--gray-200);
+  }
+
+  .book-toc nav a {
+    padding-block: 0.75rem;
+  }
+
+  .til-masthead {
+    min-height: 4rem;
+    gap: 0.25rem;
+  }
+
+  .til-masthead > :is(button, a, label) {
+    padding: 0;
+  }
+
+  .til-masthead > .til-search {
+    width: auto;
+    justify-content: center;
+  }
+
+  .til-masthead button span:not(.til-theme-icon),
+  .til-search kbd {
+    display: none;
+  }
+}
+
+@media screen and (max-width: 56rem) and (scripting: enabled) {
+  html:has(#toc-control:checked) {
+    overflow: hidden;
+  }
+
+  .book-toc {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    background: rgb(12 22 25 / 32%);
+  }
+
+  .book-toc .book-toc-content {
+    position: absolute;
+    inset: auto 0 0;
+    background: var(--body-background);
+    border-radius: 1rem 1rem 0 0;
+    padding-top: 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    scroll-padding-top: 3rem;
+  }
+
+  .til-toc-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    background: var(--body-background);
+  }
+
+  .til-toc-close {
+    display: inline-flex;
+  }
+}
+
+@media screen and (max-width: 32rem) {
+  .book-header {
+    padding-inline: 0.5rem;
+  }
+
+  .til-brand abbr {
+    display: inline;
+  }
+
+  .til-brand span {
+    display: none;
+  }
+}
+
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  #til-archive, .book-toc-content {
+    scrollbar-width: thin;
+    scrollbar-color: var(--gray-200) transparent;
+  }
+
+  #til-archive:is(:hover, :focus-within), .book-toc-content:is(:hover, :focus-within) {
+    scrollbar-color: var(--gray-500) transparent;
+  }
+}
+
+/* Pagefind gives its component defaults triple-ID specificity. */
+.til-modal-filters .pf-dropdown-clear[aria-disabled="true"] {
+  display: none !important;
+}
+
+pagefind-results .pf-heading-chip {
+  font-size: 0.875rem !important;
+  --pf-border: transparent;
+}
+
+pagefind-results .pf-heading-excerpt {
+  font-size: 0.875rem !important;
+}
+
+pagefind-results .pf-heading-chips {
+  border-inline-start: 1px solid var(--gray-200);
+}
+
+@media (max-width: 640px) {
+  /* Pagefind centers a viewport-wide dropdown on each trigger. */
+  .til-modal-filters {
+    position: relative;
+  }
+
+  .til-modal-filters pagefind-filter-dropdown,
+  .til-modal-filters .pf-dropdown-wrapper {
+    position: static !important;
+    contain: style;
+  }
+
+  .til-modal-filters .pf-dropdown-menu {
+    width: 100% !important;
+  }
+}
+
+pagefind-modal:not(:defined) {
+  display: none;
+}
+
+.til-search-scope {
+  margin: 0.5rem 0 1rem;
+  line-height: 1.5;
+  color: var(--gray-500);
+  font-size: 0.875rem;
+}
+
+.til-search-scope a {
+  display: inline-block;
+  text-decoration: underline;
+}
+
+.til-search-scope a + a {
+  margin-inline-start: 0.5em;
 }
 
 .til-modal-filters {
@@ -170,25 +538,6 @@
   flex: 0 0 auto;
   padding: 0;
   color: var(--color-link);
-}
-
-.til-mobile-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.til-mobile-search-btn {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-}
-
-/* Matches hugo-book book.css max-width: 56rem without an 896px gap. */
-@media screen and (min-width: 56.0625rem) {
-  .til-mobile-tools {
-    display: none;
-  }
 }
 
 .til-footer-meta {
@@ -292,32 +641,74 @@
    4. Long-digest UX: TOC scrollspy, Back-to-Top, Image Lightbox
    ========================================================================== */
 
-.book-toc a.til-toc-active {
-  color: var(--color-link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.til-back-to-top {
+.til-reading-tools:not([hidden]) {
   position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 50;
-  width: 2.4rem;
-  height: 2.4rem;
+  inset-inline-end: 0.75rem;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  background: var(--body-background);
   border: 1px solid var(--gray-200);
-  border-radius: 9999px;
-  background-color: var(--body-background);
-  color: var(--body-font-color);
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  border-radius: 0.65rem;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
 }
 
-.til-back-to-top:hover {
-  border-color: var(--color-link);
-  color: var(--color-link);
+.til-reading-tools #til-chapters,
+.til-reading-tools span {
+  display: none;
+}
+
+#til-back-to-top b {
+  font: 1.15rem system-ui, sans-serif;
+}
+
+/* When there is no outer gutter, keep controls below the reading area. */
+@media screen and (max-width: 78rem) {
+  html {
+    --til-bar-height: calc(2.75rem + env(safe-area-inset-bottom) + 1px);
+    scroll-padding-bottom: var(--til-bar-height);
+  }
+
+  .book-footer {
+    margin-bottom: var(--til-bar-height);
+  }
+
+  .til-reading-tools:not([hidden]) {
+    inset: auto 0 0;
+    flex-direction: row;
+    justify-content: center;
+    gap: 1rem;
+    border: 0;
+    border-top: 1px solid var(--gray-200);
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 3;
+  }
+
+  .til-reading-tools span {
+    display: inline;
+  }
+}
+
+@media screen and (max-width: 25rem) {
+  .til-reading-tools:not([hidden]) {
+    gap: 3vw;
+  }
+
+  .til-reading-tools span {
+    display: none;
+  }
+}
+
+@media screen and (56rem < width <= 78rem) {
+  .book-toc .book-toc-content {
+    max-height: calc(100dvh - var(--til-bar-height));
+  }
+}
+
+.book-article video {
+  max-width: 100%;
+  height: auto;
 }
 
 .book-article img {
@@ -388,28 +779,106 @@
   text-underline-offset: 2px;
 }
 
-/* CJK readability and wide content overflow protection */
-.book-article {
-  line-height: 1.75;
+/* Reading measure and hierarchy */
+.markdown.book-article {
+  line-height: 1.8;
+  overflow-wrap: anywhere;
 }
 
-.til-week-outline {
-  margin: 0.4rem 0 1rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--gray-200);
-  border-radius: 0.35rem;
-  background-color: var(--gray-100);
+@media screen and (width > 56rem) {
+  .markdown.book-article {
+    font-size: 1.0625rem;
+    max-width: 44em;
+    margin-inline: auto;
+  }
+
+  .markdown.book-article:lang(en) {
+    max-width: 72ch;
+  }
 }
 
-.til-week-outline > summary {
-  cursor: pointer;
-  font-size: 0.9rem;
-  font-weight: 500;
+.markdown.book-article :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.4;
+  font-weight: 650;
+  margin-bottom: 0.7em;
 }
 
-.til-week-outline > ul {
-  margin-top: 0.5rem;
-  margin-bottom: 0.25rem;
+.markdown.book-article :is(h1, h2) {
+  font-family: var(--til-serif);
+  font-weight: 700;
+}
+
+.markdown.book-article h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.markdown.book-article h2 {
+  font-size: 1.7em;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--gray-200);
+}
+
+.markdown.book-article h3 {
+  font-size: 1.4em;
+}
+
+.markdown.book-article h4 {
+  font-size: 1.15em;
+  margin-top: 2em;
+}
+
+.markdown.book-article a[href]:not(.anchor) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.22em;
+}
+
+.markdown.book-article a[href]:hover {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 0.12em;
+}
+
+.markdown.book-article table {
+  font-size: 0.925em;
+  line-height: 1.6;
+}
+
+.markdown.book-article th {
+  background: var(--gray-100);
+}
+
+.markdown.book-article pre {
+  line-height: 1.55;
+  overflow-wrap: normal;
+}
+
+.markdown.book-article .katex {
+  overflow-wrap: normal;
+}
+
+.markdown.book-article mark {
+  background: light-dark(#ffe9a2, #694f18);
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-container * { transition: none; }
+}
+
+@media (scripting: none) {
+  .til-masthead > button:is([data-til-search-open], [data-til-theme-toggle]) { display: none; }
+}
+
+@media print {
+  .book-header, .book-menu, .til-reading-tools:not([hidden]), .til-copy-btn { display: none; }
+}
+
+.book-article :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
 }
 
 .book-article .katex-display {

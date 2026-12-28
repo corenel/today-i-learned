@@ -1,13 +1,3 @@
-<div class="til-mobile-tools" data-pagefind-ignore="all">
-  <button type="button" class="til-mobile-search-btn" data-til-search-open aria-label="{{ partial "docs/text/i18n" "Search" }}">
-    <span aria-hidden="true">⌕</span>
-    <span>{{ partial "docs/text/i18n" "Search" }}</span>
-  </button>
-  <button type="button" class="til-theme-toggle" data-til-theme-toggle aria-label="{{ partial "docs/text/i18n" "Toggle theme" }}" title="{{ partial "docs/text/i18n" "Toggle theme" }}">
-    <span class="til-theme-icon" aria-hidden="true">◐</span>
-    <span class="til-theme-label">Auto</span>
-  </button>
-</div>
 {{- if and .IsPage (not .Params.pagefindIgnore) -}}
 <div class="til-pagefind-body" data-pagefind-body>
   {{- $cat := .Params.categoryLabel | default .Section -}}
