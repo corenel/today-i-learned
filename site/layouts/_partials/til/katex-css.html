@@ -1,0 +1,14 @@
+{{- /* Bundle WOFF2 with the blocking stylesheet so late font loads don't shift headings. */ -}}
+{{- $dir := "themes/hugo-book/static/katex" -}}
+{{- $css := os.ReadFile (path.Join $dir "katex.min.css") -}}
+{{- range findRE `fonts/KaTeX_[A-Za-z0-9_-]+\.woff2` $css -}}
+  {{- $font := os.ReadFile (path.Join $dir .) -}}
+  {{- if not $font -}}
+    {{- errorf "Missing KaTeX font %s/%s" $dir . -}}
+  {{- end -}}
+  {{- $css = replace $css . (printf "data:font/woff2;base64,%s" (encoding.Base64Encode $font)) -}}
+{{- else -}}
+  {{- errorf "Missing KaTeX stylesheet or WOFF2 references in %s/katex.min.css" $dir -}}
+{{- end -}}
+{{- /* Keep relative WOFF and TTF fallbacks under katex/fonts/. */ -}}
+{{- return (resources.FromString "katex/katex-bundled.css" $css | resources.Fingerprint) -}}

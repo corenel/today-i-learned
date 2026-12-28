@@ -1,7 +1,8 @@
 {{- /* Force .Content render hooks to run before reading Page.Store "hasMath". */ -}}
 {{- $noop := .WordCount -}}
 {{- if .Page.Store.Get "hasMath" -}}
-<link rel="stylesheet" href="{{ "katex/katex.min.css" | relURL }}">
+  {{- $katex := partialCached "til/katex-css" nil -}}
+<link rel="stylesheet" href="{{ $katex.RelPermalink }}" integrity="{{ $katex.Data.Integrity }}" crossorigin="anonymous">
 {{- end -}}
 <link rel="stylesheet" href="{{ "pagefind/pagefind-component-ui.css" | relURL }}" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="{{ "pagefind/pagefind-component-ui.css" | relURL }}"></noscript>
