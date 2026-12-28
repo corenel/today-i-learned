@@ -1,0 +1,179 @@
+/* The journal uses plain lists. Archives keep their generated Markdown. */
+.til-journal {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.til-journal h1,
+.til-journal h2 {
+  margin: 0;
+  font: 650 1.4rem/1.35 var(--til-serif);
+}
+
+.til-journal h1,
+.til-journal .til-latest h2 {
+  font-size: clamp(1.5rem, 3.75vw, 2rem);
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+.til-journal p {
+  margin: .5rem 0;
+}
+
+.til-journal .til-links a[href],
+.til-journal h2 a[href] {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: .22em;
+}
+
+.til-journal a[href]:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+.til-journal h2 a[href] {
+  color: var(--body-font-color);
+}
+
+.til-journal .til-latest h2 {
+  margin-top: .25rem;
+}
+
+.til-links {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  font-size: .925rem;
+  color: var(--gray-500);
+}
+
+.til-links a {
+  flex: none;
+  max-width: 100%;
+}
+
+.til-journal section,
+.til-project {
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--gray-200);
+}
+
+.til-journal ul {
+  margin: .65rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.til-journal li {
+  padding: .35rem 0;
+}
+
+.til-journal .til-date,
+.til-journal li time {
+  color: var(--gray-500);
+  font-size: .9rem;
+}
+
+.til-topics {
+  padding-block: .5rem;
+  font-size: .875rem;
+}
+
+.til-topics a[href]:not(:hover, :focus-visible) {
+  color: inherit;
+}
+
+.til-latest li {
+  font-size: 1.075rem;
+  text-wrap: pretty;
+}
+
+.til-recent li,
+.til-notes li {
+  display: grid;
+  gap: 0 1rem;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.til-recent li div a {
+  font-weight: 600;
+  margin-right: .65em;
+}
+
+.til-notes li a:only-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 36rem) {
+  .til-journal section,
+  .til-project {
+    margin-top: 1rem;
+    padding-top: 1rem;
+  }
+
+  .til-recent li,
+  .til-notes li {
+    grid-template-columns: 100%;
+  }
+
+  .book-kind-section.book-type-weekly .markdown.book-article h3 > a:first-child {
+    display: block;
+  }
+}
+
+:is(.book-kind-section, .book-type-topics) .markdown.book-article > ul {
+  padding: 0;
+  list-style: none;
+}
+
+:is(.book-kind-section, .book-type-topics) .markdown.book-article > ul > li {
+  margin: 0;
+  padding: .6rem 0;
+  border-bottom: 1px solid var(--gray-200);
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-500);
+}
+
+:is(.book-kind-section, .book-type-topics) .markdown.book-article li a[href]:not(:hover, :focus-visible) {
+  text-decoration: none;
+}
+
+.book-kind-section.book-type-topics .markdown.book-article > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0 2rem;
+}
+
+.book-kind-section.book-type-weekly .markdown.book-article h3 {
+  color: var(--gray-500);
+  font-family: inherit;
+  font-weight: 400;
+  font-size: .925rem;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.book-kind-section.book-type-weekly .markdown.book-article h3 > a:first-child {
+  font: 650 1.2rem/1.5 var(--til-serif);
+}
+
+.markdown.book-article details.til-week-outline {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--gray-200);
+}
+
+.markdown.book-article .til-week-outline > summary {
+  margin: 0;
+  padding: .65rem 0;
+  color: var(--color-link);
+  font-weight: 500;
+  line-height: 1.5;
+}

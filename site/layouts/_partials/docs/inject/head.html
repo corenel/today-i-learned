@@ -1,5 +1,9 @@
 {{- /* Force .Content render hooks to run before reading Page.Store "hasMath". */ -}}
 {{- $noop := .WordCount -}}
+{{- if or .IsHome .IsSection .Params.isVirtualTopic -}}
+  {{- $journal := resources.Get "styles/journal.css" | resources.Minify | resources.Fingerprint -}}
+<link rel="stylesheet" href="{{ $journal.RelPermalink }}" integrity="{{ $journal.Data.Integrity }}" crossorigin="anonymous">
+{{- end -}}
 {{- if .Page.Store.Get "hasMath" -}}
   {{- $katex := partialCached "til/katex-css" nil -}}
 <link rel="stylesheet" href="{{ $katex.RelPermalink }}" integrity="{{ $katex.Data.Integrity }}" crossorigin="anonymous">
@@ -19,11 +23,11 @@
 {{- end -}}
 {{- $desc := .Description | default (.Summary | plainify | htmlUnescape) | strings.TrimSpace | replaceRE `\s+` " " -}}
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="{{ partial "docs/title" . }}">
+<meta name="twitter:title" content="{{ if .IsHome }}{{ i18n "Journal title" }}{{ else }}{{ .Title }}{{ end }}">
 {{- with $desc }}
 <meta name="twitter:description" content="{{ . | truncate 200 }}">
 {{- end -}}
-{{- if .IsPage -}}
+{{- if and .IsPage (not .Params.isVirtualTopic) -}}
   {{- $ld := dict
     "@context" "https://schema.org"
     "@type" "TechArticle"

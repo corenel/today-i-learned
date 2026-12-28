@@ -1,0 +1,117 @@
+{{/* The staged README has a different outline from this journal. */}}
+{{ define "breadcrumbs" }}<!-- -->{{ end }}
+{{ define "toc-container" }}<!-- -->{{ end }}
+
+{{ define "main" }}
+  {{- $original := hugo.Sites.Default -}}
+  {{- $issues := (where .Site.RegularPages "Section" "weekly").ByDate.Reverse -}}
+  {{- $notes := (where .Site.RegularPages "Section" "not in" (slice "weekly" "topics")).ByDate.Reverse -}}
+  <article class="book-article til-journal">
+    <header id="today-i-learned">
+      <h1>{{ i18n "Journal title" }}</h1>
+      <p>{{ i18n "Journal intro" }}</p>
+      <div class="til-links" id="{{ i18n "Contents anchor" }}">
+        {{ with $original.GetPage "/weekly" }}
+          <a href="{{ .RelPermalink }}" hreflang="zh-CN">{{ i18n "All issues" }}</a>
+        {{ end }}
+        {{ with $original.GetPage "/topics" }}
+          <a href="{{ .RelPermalink }}" hreflang="zh-CN">{{ i18n "Browse topics" }}</a>
+        {{ end }}
+      </div>
+    </header>
+
+    {{ range first 1 $issues }}
+      <section class="til-latest" id="{{ .FirstSection.Title | anchorize }}">
+        <div class="til-date">
+          {{ i18n "Latest issue" }}{{ if not .Date.IsZero }} · {{ template "journal-date" . }}{{ end }}
+        </div>
+        <h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
+        {{ $issue := . }}
+        {{ with .Params.feedOutline }}
+          <ul>
+            {{ range first 3 . }}
+              <li><a href="{{ $issue.RelPermalink }}#{{ .anchor }}">{{ .text }}</a></li>
+            {{ end }}
+          </ul>
+        {{ else }}
+          <p>{{ .Description }}</p>
+        {{ end }}
+      </section>
+    {{ end }}
+
+    {{ with $original.GetPage "/topics" }}
+      <div class="til-topics til-links">
+        {{ i18n "Frequent topics" }}
+        {{ range first 4 .RegularPages.ByWeight }}
+          <a href="{{ .RelPermalink }}" lang="zh-CN" hreflang="zh-CN">{{ .LinkTitle }}</a>
+        {{ end }}
+      </div>
+    {{ end }}
+
+    {{ with first 5 (after 1 $issues) }}
+      <section class="til-recent">
+        <h2>{{ i18n "Earlier issues" }}</h2>
+        <ul>
+          {{ range . }}
+            <li>
+              <div>
+                <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>
+                {{ template "journal-date" . }}
+              </div>
+              {{ $issue := . }}
+              {{ with .Params.feedOutline }}
+                {{ range first 1 . }}
+                  <a href="{{ $issue.RelPermalink }}#{{ .anchor }}">{{ .text }}</a>
+                {{ end }}
+              {{ else }}
+                <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+              {{ end }}
+            </li>
+          {{ end }}
+        </ul>
+      </section>
+    {{ end }}
+    {{ with $original.GetPage "/weekly" }}
+      <div class="til-links">
+        {{ i18n "Issues by year" }}
+        {{ range .Sections.ByWeight }}
+          <a href="{{ .RelPermalink }}" hreflang="zh-CN" id="{{ if eq $.Site $original }}{{ .Title | anchorize }}{{ else }}{{ .LinkTitle }}{{ end }}">{{ .LinkTitle }}</a>
+        {{ end }}
+      </div>
+    {{ end }}
+
+    {{ with first 5 $notes }}
+      <section class="til-notes">
+        <h2>{{ i18n "Recent notes" }}</h2>
+        <ul>
+          {{ range . }}
+            <li>
+              {{ template "journal-date" . }}
+              <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+            </li>
+          {{ end }}
+        </ul>
+        <div class="til-links">
+          {{ range where $.Site.Sections "Section" "not in" (slice "weekly" "topics") }}
+            <a href="{{ .RelPermalink }}" id="{{ .Title | anchorize }}">{{ .Title }}</a>
+          {{ end }}
+        </div>
+      </section>
+    {{ end }}
+
+    {{ with .Site.Params.BookRepo }}
+      <div class="til-project til-links">
+        <a id="{{ i18n "Preview anchor" }}" href="{{ . }}/blob/master/site/README.md">{{ i18n "Site guide" }}</a>
+        <a id="{{ i18n "Contribution anchor" }}" href="{{ . }}/issues">{{ i18n "Feedback" }}</a>
+        <a id="{{ i18n "License anchor" }}" href="{{ . }}/blob/master/LICENSE">{{ i18n "License" }}</a>
+      </div>
+    {{ end }}
+  </article>
+{{ end }}
+
+{{ define "journal-date" }}
+  {{- if not .Date.IsZero -}}
+    {{- $date := .Date.Format "2006-01-02" -}}
+    <time datetime="{{ $date }}">{{ $date }}</time>
+  {{- end -}}
+{{ end }}

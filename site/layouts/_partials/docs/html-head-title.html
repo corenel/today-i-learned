@@ -1,0 +1,2 @@
+{{ if .IsHome }}{{ i18n "Journal title" }}{{ else }}{{ .Title }}{{ end }}
+{{- if and .Params.isVirtualTopic .IsPage }} · {{ .FirstSection.Title }}{{ end }} · {{ .Site.Title -}}
