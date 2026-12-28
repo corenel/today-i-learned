@@ -27,9 +27,11 @@ function weeklyURL(week) {
 }
 
 async function checkJump(page, id, mobile, clamped = false) {
-  // Allow native smooth scrolling and late layout changes to settle.
+  // Native fragment navigation and the outline update can land in different frames.
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.waitForFunction(({ id, clamped }) => {
+    const current = document.querySelector('.book-toc [aria-current="location"]');
+    if (!current || decodeURIComponent(current.hash.slice(1)) !== id) return false;
     if (clamped) {
       return visualViewport.pageTop + visualViewport.height >=
         document.documentElement.scrollHeight - 2;
@@ -37,7 +39,7 @@ async function checkJump(page, id, mobile, clamped = false) {
     const rect = document.getElementById(id).getBoundingClientRect();
     return Math.abs(rect.top - visualViewport.offsetTop) <= 2;
   }, { id, clamped }, { timeout: 6000 });
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(clamped ? 1000 : 250);
 
   const result = await page.evaluate((id) => {
     const rect = document.getElementById(id).getBoundingClientRect();
@@ -122,7 +124,8 @@ async function exercise(browser, week, mobile) {
 
 async function checkEndOfPage(browser) {
   console.log(browser.browserType().name(), "2025W10 end of page");
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // Keep both headings visible when the browser reaches its scroll limit.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
   await page.goto(weeklyURL("2025W10") + "#" + encodeURIComponent("播客"));
   await checkJump(page, "播客", false, true);
   // Leave the fragment in the URL while reading above the bottom.
@@ -132,6 +135,10 @@ async function checkEndOfPage(browser) {
     await page.locator(`.book-toc a[href="#${id}"]`).click();
     await checkJump(page, id, false, true);
   }
+  await page.goBack();
+  await checkJump(page, "播客", false, true);
+  await page.goForward();
+  await checkJump(page, "acgn", false, true);
   await page.close();
 }
 
